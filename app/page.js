@@ -26,6 +26,7 @@ const productos = [
 
 export default function Home() {
   const [categoria, setCategoria] = useState("Platos");
+  const [pedido, setPedido] = useState([]);
   const [carrito, setCarrito] = useState([]);
   const [mesa, setMesa] = useState("1");
   const [pago, setPago] = useState("Efectivo");
