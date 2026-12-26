@@ -9,306 +9,586 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 );
 
+const categorias = ["Platos", "Porciones", "Bebidas"];
+
 export default function Home() {
   const [productos, setProductos] = useState([]);
-  const [categoria, setCategoria] = useState("Platos");
   const [carrito, setCarrito] = useState([]);
+  const [categoria, setCategoria] = useState("Platos");
   const [mesa, setMesa] = useState("1");
   const [pago, setPago] = useState("Efectivo");
-  const [cargando, setCargando] = useState(true);
-  const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState("");
+  const [guardando, setGuardando] = useState(false);
+
+  const [usuario, setUsuario] = useState(null);
+  const [mostrarAdmin, setMostrarAdmin] = useState(false);
+  const [email, setEmail] = useState("Jjenterprise0125@gmail.com");
+  const [password, setPassword] = useState("");
+  const [pedidos, setPedidos] = useState([]);
+  const [detalles, setDetalles] = useState([]);
+  const [cargandoAdmin, setCargandoAdmin] = useState(false);
+
+  const esAdmin = usuario?.app_metadata?.role === "admin";
 
   useEffect(() => {
-    cargarProductos();
+    supabase.auth.getSession().then(({ data }) => {
+      setUsuario(data.session?.user ?? null);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUsuario(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
-  async function cargarProductos() {
-    setCargando(true);
+  useEffect(() => {
+    async function cargarProductos() {
+      let consulta = supabase
+        .from("productos")
+        .select("*")
+        .order("id");
 
-    const { data, error } = await supabase
-      .from("productos")
-      .select("*")
-      .eq("disponible", true)
-      .order("id");
+      if (!esAdmin) {
+        consulta = consulta.eq("disponible", true);
+      }
 
-    if (error) {
-      setMensaje("Error al cargar productos: " + error.message);
-    } else {
-      setProductos(data || []);
+      const { data, error } = await consulta;
+
+      if (error) {
+        setMensaje("Error al cargar productos: " + error.message);
+      } else {
+        setProductos(data || []);
+      }
     }
 
-    setCargando(false);
-  }
+    cargarProductos();
+  }, [esAdmin]);
+
+  useEffect(() => {
+    if (!esAdmin) {
+      setPedidos([]);
+      setDetalles([]);
+      return;
+    }
+
+    async function cargarPedidos() {
+      setCargandoAdmin(true);
+
+      const { data: lista, error } = await supabase
+        .from("pedidos")
+        .select("*")
+        .order("creado_en", { ascending: false });
+
+      if (error) {
+        setMensaje("Error al cargar pedidos: " + error.message);
+        setCargandoAdmin(false);
+        return;
+      }
+
+      setPedidos(lista || []);
+
+      if (lista && lista.length > 0) {
+        const ids = lista.map((p) => p.id);
+
+        const { data: lineas, error: errorDetalles } = await supabase
+          .from("detalle_pedidos")
+          .select("*")
+          .in("pedido_id", ids);
+
+        if (errorDetalles) {
+          setMensaje("Error al cargar detalles: " + errorDetalles.message);
+        } else {
+          setDetalles(lineas || []);
+        }
+      } else {
+        setDetalles([]);
+      }
+
+      setCargandoAdmin(false);
+    }
+
+    cargarPedidos();
+  }, [esAdmin]);
 
   function agregar(producto) {
-    setCarrito(actual => {
-      const existe = actual.find(
-        p => p.id === producto.id
-      );
+    setCarrito((actual) => {
+      const existe = actual.find((p) => p.id === producto.id);
 
       if (existe) {
-        return actual.map(p =>
+        return actual.map((p) =>
           p.id === producto.id
             ? { ...p, cantidad: p.cantidad + 1 }
             : p
         );
       }
 
-      return [
-        ...actual,
-        {
-          id: producto.id,
-          nombre: producto.nombre,
-          precio: Number(producto.precio),
-          cantidad: 1
-        }
-      ];
+      return [...actual, { ...producto, cantidad: 1 }];
     });
-
-    setMensaje("");
   }
 
   function cambiarCantidad(id, cambio) {
-    setCarrito(actual =>
+    setCarrito((actual) =>
       actual
-        .map(p =>
+        .map((p) =>
           p.id === id
             ? { ...p, cantidad: p.cantidad + cambio }
             : p
         )
-        .filter(p => p.cantidad > 0)
+        .filter((p) => p.cantidad > 0)
     );
   }
 
   function eliminar(id) {
-    setCarrito(actual =>
-      actual.filter(p => p.id !== id)
-    );
+    setCarrito((actual) => actual.filter((p) => p.id !== id));
   }
 
   const total = carrito.reduce(
-    (suma, p) => suma + p.precio * p.cantidad,
+    (suma, p) => suma + Number(p.precio) * p.cantidad,
     0
   );
 
   async function guardarVenta() {
     if (carrito.length === 0) {
-      setMensaje("Añade productos antes de finalizar.");
+      setMensaje("Añade algún producto al pedido.");
       return;
     }
 
     setGuardando(true);
     setMensaje("");
 
-    const { data, error } = await supabase.rpc(
-      "registrar_pedido",
-      {
-        p_mesa: Number(mesa),
-        p_metodo_pago: pago,
-        p_productos: carrito.map(p => ({
-          producto_id: p.id,
-          cantidad: p.cantidad
-        }))
-      }
-    );
+    const { error } = await supabase.rpc("registrar_pedido", {
+      p_mesa: Number(mesa),
+      p_metodo_pago: pago,
+      p_productos: carrito.map((p) => ({
+        producto_id: p.id,
+        cantidad: p.cantidad,
+      })),
+    });
 
     if (error) {
       setMensaje("No se pudo guardar el pedido: " + error.message);
-      setGuardando(false);
-      return;
+    } else {
+      setMensaje("¡Pedido registrado correctamente!");
+      setCarrito([]);
     }
 
-    setMensaje("¡Pedido registrado correctamente! Número: " + data);
-    setCarrito([]);
     setGuardando(false);
   }
 
-  return (
-    <main style={{
-      maxWidth: 500,
-      margin: "auto",
-      padding: 20,
-      fontFamily: "Arial",
-      background: "#fffaf0",
-      minHeight: "100vh"
-    }}>
+  async function iniciarSesion(e) {
+    e.preventDefault();
+    setMensaje("");
 
-      <header style={{
-        textAlign: "center",
-        background: "#174d35",
-        color: "white",
-        padding: 22,
-        borderRadius: 15
-      }}>
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) {
+      setMensaje("No se pudo iniciar sesión: " + error.message);
+      return;
+    }
+
+    if (data.user?.app_metadata?.role !== "admin") {
+      await supabase.auth.signOut();
+      setMensaje("Este usuario no tiene permisos de administrador.");
+      return;
+    }
+
+    setPassword("");
+    setMostrarAdmin(true);
+    setMensaje("Sesión de administrador iniciada.");
+  }
+
+  async function cerrarSesion() {
+    await supabase.auth.signOut();
+    setMostrarAdmin(false);
+    setPassword("");
+    setMensaje("Sesión cerrada.");
+  }
+
+  async function cambiarDisponibilidad(producto) {
+    const { error } = await supabase
+      .from("productos")
+      .update({ disponible: !producto.disponible })
+      .eq("id", producto.id);
+
+    if (error) {
+      setMensaje("Error al cambiar producto: " + error.message);
+      return;
+    }
+
+    setProductos((actual) =>
+      actual.map((p) =>
+        p.id === producto.id
+          ? { ...p, disponible: !p.disponible }
+          : p
+      )
+    );
+  }
+
+  async function cambiarEstado(pedido, nuevoEstado) {
+    const { error } = await supabase
+      .from("pedidos")
+      .update({ estado: nuevoEstado })
+      .eq("id", pedido.id);
+
+    if (error) {
+      setMensaje("Error al actualizar pedido: " + error.message);
+      return;
+    }
+
+    setPedidos((actual) =>
+      actual.map((p) =>
+        p.id === pedido.id ? { ...p, estado: nuevoEstado } : p
+      )
+    );
+  }
+
+  if (mostrarAdmin && esAdmin) {
+    return (
+      <main style={estilos.fondo}>
+        <header style={estilos.cabecera}>
+          <h1>SACHAMANDA</h1>
+          <p>Panel de administración</p>
+        </header>
+
+        <div style={estilos.contenedor}>
+          <button style={estilos.boton} onClick={cerrarSesion}>
+            CERRAR SESIÓN
+          </button>
+
+          <h2>Productos</h2>
+
+          {productos.map((p) => (
+            <div key={p.id} style={estilos.fila}>
+              <div>
+                <strong>{p.nombre}</strong>
+                <div>${Number(p.precio).toFixed(2)}</div>
+                <small>{p.categoria}</small>
+              </div>
+
+              <button
+                style={{
+                  ...estilos.boton,
+                  background: p.disponible ? "#287a42" : "#a33",
+                }}
+                onClick={() => cambiarDisponibilidad(p)}
+              >
+                {p.disponible ? "Disponible" : "Agotado"}
+              </button>
+            </div>
+          ))}
+
+          <h2>Pedidos recibidos</h2>
+
+          <button
+            style={estilos.boton}
+            onClick={() => window.location.reload()}
+          >
+            ACTUALIZAR PEDIDOS
+          </button>
+
+          {cargandoAdmin && <p>Cargando pedidos...</p>}
+
+          {pedidos.map((p) => {
+            const lineas = detalles.filter(
+              (d) => d.pedido_id === p.id
+            );
+
+            return (
+              <div key={p.id} style={estilos.tarjeta}>
+                <h3>Pedido #{p.id} — Mesa {p.mesa}</h3>
+                <p>Fecha: {new Date(p.creado_en).toLocaleString("es-ES")}</p>
+                <p>Pago: {p.metodo_pago}</p>
+
+                {lineas.map((d) => (
+                  <p key={d.id}>
+                    {d.nombre_producto} × {d.cantidad} — $
+                    {Number(d.subtotal).toFixed(2)}
+                  </p>
+                ))}
+
+                <strong>Total: ${Number(p.total).toFixed(2)}</strong>
+
+                <p>Estado: {p.estado}</p>
+
+                <select
+                  style={estilos.selector}
+                  value={p.estado}
+                  onChange={(e) => cambiarEstado(p, e.target.value)}
+                >
+                  <option value="recibido">Recibido</option>
+                  <option value="preparando">Preparando</option>
+                  <option value="servido">Servido</option>
+                  <option value="cancelado">Cancelado</option>
+                </select>
+              </div>
+            );
+          })}
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main style={estilos.fondo}>
+      <header style={estilos.cabecera}>
         <h1>SACHAMANDA</h1>
         <p>Sabores de nuestra tierra</p>
       </header>
 
-      <h2>🍽️ Nuestra carta</h2>
+      <div style={estilos.contenedor}>
+        <button
+          style={estilos.botonSecundario}
+          onClick={() => {
+            setMostrarAdmin(!mostrarAdmin);
+            setMensaje("");
+          }}
+        >
+          ADMINISTRACIÓN
+        </button>
 
-      <div style={{
-        display: "flex",
-        gap: 8,
-        flexWrap: "wrap"
-      }}>
-        {["Platos", "Porciones", "Bebidas"].map(c => (
-          <button
-            key={c}
-            onClick={() => setCategoria(c)}
-            style={{
-              padding: 12,
-              borderRadius: 10,
-              border: 0,
-              background: categoria === c ? "#174d35" : "#ddd",
-              color: categoria === c ? "white" : "black"
-            }}
-          >
-            {c}
-          </button>
-        ))}
-      </div>
+        {mostrarAdmin ? (
+          <section style={estilos.tarjeta}>
+            <h2>Acceso de administrador</h2>
 
-      {cargando ? (
-        <p>Cargando carta...</p>
-      ) : (
-        productos
-          .filter(p => p.categoria === categoria)
-          .map(p => (
-            <div key={p.id} style={{
-              background: "white",
-              padding: 14,
-              marginTop: 10,
-              borderRadius: 10,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center"
-            }}>
-              <div>
-                <b>{p.nombre}</b>
-                <p style={{ margin: "5px 0" }}>
-                  ${Number(p.precio).toFixed(2)}
-                </p>
-              </div>
+            <form onSubmit={iniciarSesion}>
+              <label>Correo electrónico</label>
+              <input
+                style={estilos.selector}
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
 
-              <button
-                onClick={() => agregar(p)}
-                style={{
-                  background: "#174d35",
-                  color: "white",
-                  border: 0,
-                  padding: 10,
-                  borderRadius: 8
-                }}
-              >
-                Añadir +
+              <label>Contraseña</label>
+              <input
+                style={estilos.selector}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+
+              <button style={estilos.boton} type="submit">
+                ENTRAR
               </button>
+            </form>
+
+            <button
+              style={estilos.botonSecundario}
+              onClick={() => setMostrarAdmin(false)}
+            >
+              VOLVER A LA CARTA
+            </button>
+          </section>
+        ) : (
+          <>
+            <h2>Selecciona tu mesa</h2>
+
+            <select
+              style={estilos.selector}
+              value={mesa}
+              onChange={(e) => setMesa(e.target.value)}
+            >
+              {Array.from({ length: 15 }, (_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  Mesa {i + 1}
+                </option>
+              ))}
+            </select>
+
+            <h2>Nuestra carta</h2>
+
+            <div style={estilos.categorias}>
+              {categorias.map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setCategoria(c)}
+                  style={{
+                    ...estilos.botonCategoria,
+                    background: categoria === c ? "#174d35" : "#ddd",
+                    color: categoria === c ? "white" : "#222",
+                  }}
+                >
+                  {c}
+                </button>
+              ))}
             </div>
-          ))
-      )}
 
-      <h2>🛒 Tu pedido</h2>
+            {productos
+              .filter((p) => p.categoria === categoria && p.disponible)
+              .map((p) => (
+                <div key={p.id} style={estilos.fila}>
+                  <div>
+                    <strong>{p.nombre}</strong>
+                    <p>${Number(p.precio).toFixed(2)}</p>
+                  </div>
+                  <button
+                    style={estilos.boton}
+                    onClick={() => agregar(p)}
+                  >
+                    AÑADIR
+                  </button>
+                </div>
+              ))}
 
-      <label>Número de mesa:</label>
+            <h2>Tu pedido</h2>
 
-      <select
-        value={mesa}
-        onChange={e => setMesa(e.target.value)}
-        style={{
-          display: "block",
-          padding: 10,
-          margin: "8px 0",
-          width: "100%"
-        }}
-      >
-        {Array.from({ length: 15 }, (_, i) => (
-          <option key={i + 1} value={i + 1}>
-            Mesa {i + 1}
-          </option>
-        ))}
-      </select>
+            {carrito.map((p) => (
+              <div key={p.id} style={estilos.fila}>
+                <div>
+                  <strong>{p.nombre}</strong>
+                  <p>
+                    ${Number(p.precio).toFixed(2)} × {p.cantidad}
+                  </p>
+                </div>
 
-      {carrito.map(p => (
-        <div key={p.id} style={{
-          background: "white",
-          padding: 12,
-          marginTop: 8,
-          borderRadius: 10,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center"
-        }}>
-          <div>
-            <b>{p.nombre}</b>
-            <p>Cantidad: {p.cantidad}</p>
-            <p>${(p.precio * p.cantidad).toFixed(2)}</p>
-          </div>
+                <div style={estilos.controles}>
+                  <button onClick={() => cambiarCantidad(p.id, -1)}>
+                    −
+                  </button>
+                  <span>{p.cantidad}</span>
+                  <button onClick={() => cambiarCantidad(p.id, 1)}>
+                    +
+                  </button>
+                  <button onClick={() => eliminar(p.id)}>✕</button>
+                </div>
+              </div>
+            ))}
 
-          <div style={{
-            display: "flex",
-            gap: 5
-          }}>
-            <button onClick={() => cambiarCantidad(p.id, -1)}>
-              −
+            <h2>Total: ${total.toFixed(2)}</h2>
+
+            <label>Forma de pago</label>
+            <select
+              style={estilos.selector}
+              value={pago}
+              onChange={(e) => setPago(e.target.value)}
+            >
+              <option value="Efectivo">Efectivo</option>
+              <option value="Transferencia bancaria">
+                Transferencia bancaria
+              </option>
+            </select>
+
+            <button
+              style={estilos.botonFinal}
+              onClick={guardarVenta}
+              disabled={guardando || carrito.length === 0}
+            >
+              {guardando ? "GUARDANDO..." : "FINALIZAR PEDIDO"}
             </button>
-            <button onClick={() => cambiarCantidad(p.id, 1)}>
-              +
-            </button>
-            <button onClick={() => eliminar(p.id)}>
-              ❌
-            </button>
-          </div>
-        </div>
-      ))}
+          </>
+        )}
 
-      <h2>Total: ${total.toFixed(2)}</h2>
-
-      <h3>Forma de pago</h3>
-
-      <select
-        value={pago}
-        onChange={e => setPago(e.target.value)}
-        style={{
-          width: "100%",
-          padding: 12
-        }}
-      >
-        <option value="Efectivo">Efectivo</option>
-        <option value="Transferencia bancaria">
-          Transferencia bancaria
-        </option>
-      </select>
-
-      <button
-        onClick={guardarVenta}
-        disabled={guardando || cargando}
-        style={{
-          width: "100%",
-          padding: 15,
-          marginTop: 15,
-          background: "#174d35",
-          color: "white",
-          border: 0,
-          borderRadius: 10,
-          fontSize: 17,
-          opacity: guardando ? 0.6 : 1
-        }}
-      >
-        {guardando ? "GUARDANDO..." : "FINALIZAR PEDIDO"}
-      </button>
-
-      {mensaje && (
-        <p style={{
-          marginTop: 15,
-          padding: 12,
-          background: "white",
-          borderRadius: 8,
-          overflowWrap: "anywhere"
-        }}>
-          {mensaje}
-        </p>
-      )}
-
+        {mensaje && <p style={estilos.mensaje}>{mensaje}</p>}
+      </div>
     </main>
   );
 }
+
+const estilos = {
+  fondo: {
+    minHeight: "100vh",
+    background: "#fffaf0",
+    color: "#222",
+    fontFamily: "Arial, sans-serif",
+  },
+  cabecera: {
+    background: "#174d35",
+    color: "white",
+    textAlign: "center",
+    padding: "20px",
+  },
+  contenedor: {
+    maxWidth: "650px",
+    margin: "auto",
+    padding: "16px",
+  },
+  fila: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: "10px",
+    padding: "12px",
+    marginBottom: "8px",
+    background: "white",
+    borderRadius: "8px",
+    border: "1px solid #ddd",
+  },
+  tarjeta: {
+    background: "white",
+    padding: "15px",
+    marginTop: "15px",
+    marginBottom: "15px",
+    borderRadius: "8px",
+    border: "1px solid #ddd",
+  },
+  boton: {
+    background: "#174d35",
+    color: "white",
+    border: "none",
+    borderRadius: "6px",
+    padding: "10px 14px",
+    cursor: "pointer",
+  },
+  botonSecundario: {
+    background: "#ddd",
+    color: "#222",
+    border: "none",
+    borderRadius: "6px",
+    padding: "10px 14px",
+    marginBottom: "12px",
+    cursor: "pointer",
+  },
+  botonCategoria: {
+    border: "none",
+    borderRadius: "6px",
+    padding: "12px 18px",
+    cursor: "pointer",
+  },
+  botonFinal: {
+    width: "100%",
+    background: "#174d35",
+    color: "white",
+    border: "none",
+    borderRadius: "8px",
+    padding: "16px",
+    marginTop: "18px",
+    fontWeight: "bold",
+    cursor: "pointer",
+  },
+  categorias: {
+    display: "flex",
+    gap: "8px",
+    marginBottom: "15px",
+    flexWrap: "wrap",
+  },
+  selector: {
+    display: "block",
+    width: "100%",
+    boxSizing: "border-box",
+    padding: "12px",
+    marginTop: "8px",
+    marginBottom: "15px",
+    borderRadius: "6px",
+    border: "1px solid #aaa",
+    background: "white",
+  },
+  controles: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+  },
+  mensaje: {
+    padding: "12px",
+    background: "#e5f1e7",
+    borderRadius: "6px",
+    overflowWrap: "anywhere",
+  },
+};
