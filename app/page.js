@@ -1,57 +1,79 @@
+
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
 
-const productos = [
-  ["Seco de gallina", 5, "Platos"],
-  ["Caldo de gallina", 5, "Platos"],
-  ["Chuleta", 5, "Platos"],
-  ["Filete de carne", 5, "Platos"],
-  ["Panceta de cerdo", 5, "Platos"],
-  ["Brocheta de pollo", 5, "Platos"],
-  ["Brocheta mixta", 5, "Platos"],
-  ["Tilapia frita", 5, "Platos"],
-  ["Tilapia en salsa", 5, "Platos"],
-  ["Tilapia asada", 5, "Platos"],
-  ["Arroz", 1.5, "Porciones"],
-  ["Patacones", 1.5, "Porciones"],
-  ["Menestra", 1.5, "Porciones"],
-  ["Gaseosa", 1, "Bebidas"],
-  ["Ice tea", 1, "Bebidas"],
-  ["Cerveza", 1, "Bebidas"],
-  ["Café", 1, "Bebidas"],
-  ["Infusión", 1, "Bebidas"],
-  ["Agua", 0.5, "Bebidas"],
-];
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+);
 
 export default function Home() {
+  const [productos, setProductos] = useState([]);
   const [categoria, setCategoria] = useState("Platos");
-  const [pedido, setPedido] = useState([]);
   const [carrito, setCarrito] = useState([]);
   const [mesa, setMesa] = useState("1");
   const [pago, setPago] = useState("Efectivo");
+  const [cargando, setCargando] = useState(true);
+  const [guardando, setGuardando] = useState(false);
+  const [mensaje, setMensaje] = useState("");
 
-  function agregar(nombre, precio) {
+  useEffect(() => {
+    cargarProductos();
+  }, []);
+
+  async function cargarProductos() {
+    setCargando(true);
+
+    const { data, error } = await supabase
+      .from("productos")
+      .select("*")
+      .eq("disponible", true)
+      .order("id");
+
+    if (error) {
+      setMensaje("Error al cargar productos: " + error.message);
+    } else {
+      setProductos(data || []);
+    }
+
+    setCargando(false);
+  }
+
+  function agregar(producto) {
     setCarrito(actual => {
-      const existe = actual.find(p => p.nombre === nombre);
+      const existe = actual.find(
+        p => p.id === producto.id
+      );
 
       if (existe) {
         return actual.map(p =>
-          p.nombre === nombre
+          p.id === producto.id
             ? { ...p, cantidad: p.cantidad + 1 }
             : p
         );
       }
 
-      return [...actual, { nombre, precio, cantidad: 1 }];
+      return [
+        ...actual,
+        {
+          id: producto.id,
+          nombre: producto.nombre,
+          precio: Number(producto.precio),
+          cantidad: 1
+        }
+      ];
     });
+
+    setMensaje("");
   }
 
-  function cambiarCantidad(nombre, cambio) {
+  function cambiarCantidad(id, cambio) {
     setCarrito(actual =>
       actual
         .map(p =>
-          p.nombre === nombre
+          p.id === id
             ? { ...p, cantidad: p.cantidad + cambio }
             : p
         )
@@ -59,17 +81,50 @@ export default function Home() {
     );
   }
 
-  function eliminar(nombre) {
+  function eliminar(id) {
     setCarrito(actual =>
-      actual.filter(p => p.nombre !== nombre)
+      actual.filter(p => p.id !== id)
     );
   }
 
   const total = carrito.reduce(
-    (s, p) => s + p.precio * p.cantidad,
+    (suma, p) => suma + p.precio * p.cantidad,
     0
   );
-    return (
+
+  async function guardarVenta() {
+    if (carrito.length === 0) {
+      setMensaje("Añade productos antes de finalizar.");
+      return;
+    }
+
+    setGuardando(true);
+    setMensaje("");
+
+    const { data, error } = await supabase.rpc(
+      "registrar_pedido",
+      {
+        p_mesa: Number(mesa),
+        p_metodo_pago: pago,
+        p_productos: carrito.map(p => ({
+          producto_id: p.id,
+          cantidad: p.cantidad
+        }))
+      }
+    );
+
+    if (error) {
+      setMensaje("No se pudo guardar el pedido: " + error.message);
+      setGuardando(false);
+      return;
+    }
+
+    setMensaje("¡Pedido registrado correctamente! Número: " + data);
+    setCarrito([]);
+    setGuardando(false);
+  }
+
+  return (
     <main style={{
       maxWidth: 500,
       margin: "auto",
@@ -78,6 +133,7 @@ export default function Home() {
       background: "#fffaf0",
       minHeight: "100vh"
     }}>
+
       <header style={{
         textAlign: "center",
         background: "#174d35",
@@ -85,7 +141,7 @@ export default function Home() {
         padding: 22,
         borderRadius: 15
       }}>
-        <h1 style={{ margin: 0 }}>SACHAMANDA</h1>
+        <h1>SACHAMANDA</h1>
         <p>Sabores de nuestra tierra</p>
       </header>
 
@@ -113,37 +169,43 @@ export default function Home() {
         ))}
       </div>
 
-      {productos.filter(p => p[2] === categoria).map(p => (
-        <div key={p[0]} style={{
-          background: "white",
-          padding: 14,
-          marginTop: 10,
-          borderRadius: 10,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center"
-        }}>
-          <div>
-            <b>{p[0]}</b>
-            <p style={{ margin: "5px 0" }}>
-              ${p[1].toFixed(2)}
-            </p>
-          </div>
+      {cargando ? (
+        <p>Cargando carta...</p>
+      ) : (
+        productos
+          .filter(p => p.categoria === categoria)
+          .map(p => (
+            <div key={p.id} style={{
+              background: "white",
+              padding: 14,
+              marginTop: 10,
+              borderRadius: 10,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
+              <div>
+                <b>{p.nombre}</b>
+                <p style={{ margin: "5px 0" }}>
+                  ${Number(p.precio).toFixed(2)}
+                </p>
+              </div>
 
-          <button
-            onClick={() => agregar(p[0], p[1])}
-            style={{
-              background: "#174d35",
-              color: "white",
-              border: 0,
-              padding: 10,
-              borderRadius: 8
-            }}
-          >
-            Añadir +
-          </button>
-        </div>
-      ))}
+              <button
+                onClick={() => agregar(p)}
+                style={{
+                  background: "#174d35",
+                  color: "white",
+                  border: 0,
+                  padding: 10,
+                  borderRadius: 8
+                }}
+              >
+                Añadir +
+              </button>
+            </div>
+          ))
+      )}
 
       <h2>🛒 Tu pedido</h2>
 
@@ -160,12 +222,14 @@ export default function Home() {
         }}
       >
         {Array.from({ length: 15 }, (_, i) => (
-          <option key={i + 1}>{i + 1}</option>
+          <option key={i + 1} value={i + 1}>
+            Mesa {i + 1}
+          </option>
         ))}
       </select>
 
-      {pedido.map((p, i) => (
-        <div key={i} style={{
+      {carrito.map(p => (
+        <div key={p.id} style={{
           background: "white",
           padding: 12,
           marginTop: 8,
@@ -179,10 +243,20 @@ export default function Home() {
             <p>Cantidad: {p.cantidad}</p>
             <p>${(p.precio * p.cantidad).toFixed(2)}</p>
           </div>
-          <div>
-            <button onClick={() => cambiarCantidad(i, -1)}>−</button>
-            <button onClick={() => cambiarCantidad(i, 1)}>+</button>
-            <button onClick={() => eliminar(i)}>❌</button>
+
+          <div style={{
+            display: "flex",
+            gap: 5
+          }}>
+            <button onClick={() => cambiarCantidad(p.id, -1)}>
+              −
+            </button>
+            <button onClick={() => cambiarCantidad(p.id, 1)}>
+              +
+            </button>
+            <button onClick={() => eliminar(p.id)}>
+              ❌
+            </button>
           </div>
         </div>
       ))}
@@ -190,17 +264,24 @@ export default function Home() {
       <h2>Total: ${total.toFixed(2)}</h2>
 
       <h3>Forma de pago</h3>
+
       <select
         value={pago}
         onChange={e => setPago(e.target.value)}
-        style={{ width: "100%", padding: 12 }}
+        style={{
+          width: "100%",
+          padding: 12
+        }}
       >
         <option value="Efectivo">Efectivo</option>
-        <option value="Transferencia bancaria">Transferencia bancaria</option>
+        <option value="Transferencia bancaria">
+          Transferencia bancaria
+        </option>
       </select>
 
       <button
         onClick={guardarVenta}
+        disabled={guardando || cargando}
         style={{
           width: "100%",
           padding: 15,
@@ -209,31 +290,25 @@ export default function Home() {
           color: "white",
           border: 0,
           borderRadius: 10,
-          fontSize: 17
+          fontSize: 17,
+          opacity: guardando ? 0.6 : 1
         }}
       >
-        FINALIZAR VENTA
+        {guardando ? "GUARDANDO..." : "FINALIZAR PEDIDO"}
       </button>
 
-      <h2>📊 Ventas</h2>
-      <p>Ventas de hoy: ${ventasHoy.toFixed(2)}</p>
-      <p>Ventas de la semana: ${ventasSemana.toFixed(2)}</p>
-
-      <h3>Administrar carta</h3>
-      {productos.map((p, i) => (
-        <div key={i} style={{
-          display: "flex",
-          justifyContent: "space-between",
-          padding: 8,
+      {mensaje && (
+        <p style={{
+          marginTop: 15,
+          padding: 12,
           background: "white",
-          marginTop: 5
+          borderRadius: 8,
+          overflowWrap: "anywhere"
         }}>
-          <span>{p[0]} - ${p[1].toFixed(2)}</span>
-          <button onClick={() => cambiarDisponibilidad(p[0])}>
-            {productosDesactivados.includes(p[0]) ? "Activar" : "Agotado"}
-          </button>
-        </div>
-      ))}
+          {mensaje}
+        </p>
+      )}
+
     </main>
   );
 }
