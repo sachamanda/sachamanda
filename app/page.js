@@ -72,7 +72,6 @@ useEffect(() => {
     setInventario([]);
     return;
   }
-
   async function cargarInventario() {
     setCargandoInventario(true);
 
