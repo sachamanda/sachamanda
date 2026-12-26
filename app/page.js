@@ -27,7 +27,8 @@ export default function Home() {
   const [pedidos, setPedidos] = useState([]);
   const [detalles, setDetalles] = useState([]);
   const [cargandoAdmin, setCargandoAdmin] = useState(false);
-
+const [inventario, setInventario] = useState([]);
+const [cargandoInventario, setCargandoInventario] = useState(false);
   const esAdmin = usuario?.app_metadata?.role === "admin";
 
   useEffect(() => {
@@ -66,7 +67,31 @@ export default function Home() {
 
     cargarProductos();
   }, [esAdmin]);
+useEffect(() => {
+  if (!esAdmin) {
+    setInventario([]);
+    return;
+  }
 
+  async function cargarInventario() {
+    setCargandoInventario(true);
+
+    const { data, error } = await supabase
+      .from("inventario")
+      .select("*")
+      .order("id");
+
+    if (error) {
+      setMensaje("Error al cargar inventario: " + error.message);
+    } else {
+      setInventario(data || []);
+    }
+
+    setCargandoInventario(false);
+  }
+
+  cargarInventario();
+}, [esAdmin]);
   useEffect(() => {
     if (!esAdmin) {
       setPedidos([]);
@@ -229,7 +254,40 @@ export default function Home() {
       )
     );
   }
+async function cambiarCantidadInventario(item) {
+  const respuesta = window.prompt(
+    "Nueva cantidad para " + item.producto,
+    String(item.cantidad)
+  );
 
+  if (respuesta === null) return;
+
+  const cantidad = Number(respuesta);
+
+  if (!Number.isInteger(cantidad) || cantidad < 0) {
+    alert("Introduce un número entero igual o mayor que cero.");
+    return;
+  }
+
+  const { error } = await supabase
+    .from("inventario")
+    .update({
+      cantidad,
+      actualizado_en: new Date().toISOString(),
+    })
+    .eq("id", item.id);
+
+  if (error) {
+    setMensaje("Error al actualizar inventario: " + error.message);
+    return;
+  }
+
+  setInventario((actual) =>
+    actual.map((i) =>
+      i.id === item.id ? { ...i, cantidad } : i
+    )
+  );
+}
   async function cambiarEstado(pedido, nuevoEstado) {
     const { error } = await supabase
       .from("pedidos")
@@ -314,6 +372,31 @@ const ventasSemana = pedidosSemana.reduce(
               </button>
             </div>
           ))}
+            <h2>Inventario</h2>
+
+{cargandoInventario && <p>Cargando inventario...</p>}
+
+{inventario.map((item) => (
+  <div key={item.id} style={estilos.tarjeta}>
+    <strong>{item.producto}</strong>
+    <p>
+      Existencias: {item.cantidad} unidades
+    </p>
+
+    {item.cantidad <= item.alerta_en && (
+      <p style={{ color: "red", fontWeight: "bold" }}>
+        ⚠️ STOCK BAJO
+      </p>
+    )}
+
+    <button
+      style={estilos.boton}
+      onClick={() => cambiarCantidadInventario(item)}
+    >
+      ACTUALIZAR EXISTENCIAS
+    </button>
+  </div>
+))}
 <h2>Resumen de ventas</h2>
 
 <div style={estilos.tarjeta}>
