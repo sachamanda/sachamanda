@@ -247,7 +247,39 @@ export default function Home() {
       )
     );
   }
+const hoy = new Date().toLocaleDateString("en-CA", {
+  timeZone: "America/Guayaquil",
+});
 
+const inicioSemana = new Date();
+const diaSemana = (inicioSemana.getDay() + 6) % 7;
+inicioSemana.setDate(inicioSemana.getDate() - diaSemana);
+
+const lunes = inicioSemana.toLocaleDateString("en-CA", {
+  timeZone: "America/Guayaquil",
+});
+
+const pedidosHoy = pedidos.filter(
+  (p) =>
+    new Date(p.creado_en).toLocaleDateString("en-CA", {
+      timeZone: "America/Guayaquil",
+    }) === hoy && p.estado !== "cancelado"
+);
+
+const pedidosSemana = pedidos.filter((p) => {
+  const fecha = new Date(p.creado_en).toLocaleDateString("en-CA", {
+    timeZone: "America/Guayaquil",
+  });
+  return fecha >= lunes && fecha <= hoy && p.estado !== "cancelado";
+});
+
+const ventasHoy = pedidosHoy.reduce(
+  (s, p) => s + Number(p.total), 0
+);
+
+const ventasSemana = pedidosSemana.reduce(
+  (s, p) => s + Number(p.total), 0
+);
   if (mostrarAdmin && esAdmin) {
     return (
       <main style={estilos.fondo}>
@@ -282,7 +314,19 @@ export default function Home() {
               </button>
             </div>
           ))}
+<h2>Resumen de ventas</h2>
 
+<div style={estilos.tarjeta}>
+  <h3>Ventas de hoy</h3>
+  <h2>${ventasHoy.toFixed(2)}</h2>
+  <p>{pedidosHoy.length} pedidos</p>
+</div>
+
+<div style={estilos.tarjeta}>
+  <h3>Ventas de esta semana</h3>
+  <h2>${ventasSemana.toFixed(2)}</h2>
+  <p>{pedidosSemana.length} pedidos</p>
+</div>
           <h2>Pedidos recibidos</h2>
 
           <button
