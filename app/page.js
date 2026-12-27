@@ -237,31 +237,11 @@ useEffect(() => {
   }
 
   async function cerrarSesion() {
-    await supabase.auth.signOut();
-    setMostrarAdmin(false);
-    setPassword("");
-    setMensaje("Sesión cerrada.");
-  }
-
-  async function cambiarDisponibilidad(producto) {
-    const { error } = await supabase
-      .from("productos")
-      .update({ disponible: !producto.disponible })
-      .eq("id", producto.id);
-
-    if (error) {
-      setMensaje("Error al cambiar producto: " + error.message);
-      return;
-    }
-
-    setProductos((actual) =>
-      actual.map((p) =>
-        p.id === producto.id
-          ? { ...p, disponible: !p.disponible }
-          : p
-      )
-    );
-  }
+  await supabase.auth.signOut();
+  setMostrarAdmin(false);
+  setPassword("");
+  setMensaje("Sesión de administrador cerrada.");
+}
 
 async function cambiarCantidadInventario(item) {
   const respuesta = window.prompt(
