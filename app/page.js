@@ -362,15 +362,7 @@ const ventasSemana = pedidosSemana.reduce(
                 <small>{p.categoria}</small>
               </div>
 
-              <button
-                style={{
-                  ...estilos.boton,
-                  background: p.disponible ? "#287a42" : "#a33",
-                }}
-                onClick={() => cambiarDisponibilidad(p)}
-              >
-                {p.disponible ? "Disponible" : "Agotado"}
-              </button>
+          
             </div>
           ))}
             <h2>Inventario</h2>
