@@ -339,6 +339,21 @@ const ventasHoy = pedidosHoy.reduce(
 const ventasSemana = pedidosSemana.reduce(
   (s, p) => s + Number(p.total), 0
 );
+  const efectivoHoy = pedidosHoy
+  .filter(p => p.metodo_pago === "Efectivo")
+  .reduce((s, p) => s + Number(p.total), 0);
+
+const transferenciaHoy = pedidosHoy
+  .filter(p => p.metodo_pago === "Transferencia bancaria")
+  .reduce((s, p) => s + Number(p.total), 0);
+
+const efectivoSemana = pedidosSemana
+  .filter(p => p.metodo_pago === "Efectivo")
+  .reduce((s, p) => s + Number(p.total), 0);
+
+const transferenciaSemana = pedidosSemana
+  .filter(p => p.metodo_pago === "Transferencia bancaria")
+  .reduce((s, p) => s + Number(p.total), 0);
   if (mostrarAdmin && esAdmin) {
     return (
       <main style={estilos.fondo}>
