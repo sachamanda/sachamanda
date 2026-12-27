@@ -174,34 +174,43 @@ useEffect(() => {
     0
   );
 
-  async function guardarVenta() {
-    if (carrito.length === 0) {
-      setMensaje("Añade algún producto al pedido.");
-      return;
-    }
-
-    setGuardando(true);
-    setMensaje("");
-
-    const { error } = await supabase.rpc("registrar_pedido", {
-      p_mesa: Number(mesa),
-      p_metodo_pago: pago,
-      p_productos: carrito.map((p) => ({
-        producto_id: p.id,
-        cantidad: p.cantidad,
-      })),
-    });
-
-    if (error) {
-      setMensaje("No se pudo guardar el pedido: " + error.message);
-    } else {
-      setMensaje("¡Pedido registrado correctamente!");
-      setCarrito([]);
-    }
-
-    setGuardando(false);
+ async function guardarVenta() {
+  if (carrito.length === 0) {
+    setMensaje("Añade algún producto al pedido.");
+    return;
   }
 
+  setGuardando(true);
+  setMensaje("");
+
+  const { error } = await supabase.rpc("registrar_pedido", {
+    p_mesa: Number(mesa),
+    p_metodo_pago: pago,
+    p_productos: carrito.map((p) => ({
+      producto_id: p.id,
+      cantidad: p.cantidad,
+    })),
+  });
+
+  if (error) {
+    setMensaje("No se pudo guardar el pedido: " + error.message);
+  } else {
+    setCarrito([]);
+
+    const { error: errorAlerta } = await supabase.functions.invoke(
+      "alertas-inventario",
+      { method: "POST" }
+    );
+
+    if (errorAlerta) {
+      setMensaje("Pedido registrado, pero falló la comprobación del inventario: " + errorAlerta.message);
+    } else {
+      setMensaje("¡Pedido registrado correctamente!");
+    }
+  }
+
+  setGuardando(false);
+} 
   async function iniciarSesion(e) {
     e.preventDefault();
     setMensaje("");
