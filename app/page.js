@@ -262,6 +262,7 @@ useEffect(() => {
       )
     );
   }
+
 async function cambiarCantidadInventario(item) {
   const respuesta = window.prompt(
     "Nueva cantidad para " + item.producto,
@@ -295,7 +296,19 @@ async function cambiarCantidadInventario(item) {
       i.id === item.id ? { ...i, cantidad } : i
     )
   );
+
+  const { error: errorAlerta } = await supabase.functions.invoke(
+    "alertas-inventario",
+    { method: "POST" }
+  );
+
+  if (errorAlerta) {
+    setMensaje("Inventario actualizado, pero falló la comprobación de alertas: " + errorAlerta.message);
+  } else {
+    setMensaje("Inventario actualizado correctamente.");
+  }
 }
+
   async function cambiarEstado(pedido, nuevoEstado) {
     const { error } = await supabase
       .from("pedidos")
