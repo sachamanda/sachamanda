@@ -409,12 +409,16 @@ const transferenciaSemana = pedidosSemana
 
 <div style={estilos.tarjeta}>
   <h3>Ventas de hoy</h3>
+  <p>Efectivo: ${efectivoHoy.toFixed(2)}</p>
+<p>Transferencias: ${transferenciaHoy.toFixed(2)}</p>
   <h2>${ventasHoy.toFixed(2)}</h2>
   <p>{pedidosHoy.length} pedidos</p>
 </div>
 
 <div style={estilos.tarjeta}>
   <h3>Ventas de esta semana</h3>
+  <p>Efectivo: ${efectivoSemana.toFixed(2)}</p>
+<p>Transferencias: ${transferenciaSemana.toFixed(2)}</p>
   <h2>${ventasSemana.toFixed(2)}</h2>
   <p>{pedidosSemana.length} pedidos</p>
 </div>
