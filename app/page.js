@@ -27,6 +27,7 @@ export default function Home() {
   const [pedidos, setPedidos] = useState([]);
   const [detalles, setDetalles] = useState([]);
   const [cargandoAdmin, setCargandoAdmin] = useState(false);
+  const [estadoSincronizacion, setEstadoSincronizacion] = useState("Esperando actualización...");
 const [inventario, setInventario] = useState([]);
 const [cargandoInventario, setCargandoInventario] = useState(false);
   const esAdmin = usuario?.app_metadata?.role === "admin";
@@ -452,6 +453,10 @@ const transferenciaSemana = pedidosSemana
         <div style={estilos.contenedor}>
           <button style={estilos.boton} onClick={cerrarSesion}>
             CERRAR SESIÓN
+          </button>
+
+          <button style={{ ...estilos.boton, width: "100%", marginTop: "8px" }} onClick={() => window.location.reload()}>
+            ACTUALIZAR PANEL
           </button>
 
           <h2>Productos</h2>
