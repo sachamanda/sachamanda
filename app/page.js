@@ -571,8 +571,13 @@ async function cambiarCantidadInventario(item) {
     const ids = pedido.ids?.length ? pedido.ids : [pedido.id];
     const pendientes = ids.filter((id) => pedidos.some((p) => p.id === id && p.aceptado === false));
     if (pendientes.length === 0) return;
-    const { error } = await supabase.from("pedidos").update({ aceptado: true }).in("id", pendientes);
-    if (error) { setMensaje("No se pudo aceptar el pedido: " + error.message); return; }
+    for (const id of pendientes) {
+      const { error } = await supabase.rpc("aceptar_pedido", { p_pedido_id: id });
+      if (error) {
+        setMensaje("No se pudo aceptar el pedido: " + error.message);
+        return;
+      }
+    }
     setPedidos((actual) => actual.map((p) => pendientes.includes(p.id) ? { ...p, aceptado: true } : p));
     setMensaje("Pedido de mesa " + pedido.mesa + " aceptado.");
   }
