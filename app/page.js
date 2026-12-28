@@ -750,7 +750,7 @@ const transferenciaSemana = pedidosSemana
 
           {seccionAdmin === "pedidos" && (
             <>
-          <h2>Pedidos recibidos</h2>
+          <h2>Cuentas abiertas</h2>
 
           <p>Pedidos, inventario y disponibilidad se actualizan automáticamente cada 5 segundos.</p>
           <p role="status" style={{ fontSize: "13px", color: estadoSincronizacion.startsWith("Error") ? "red" : "green" }}>
@@ -759,14 +759,14 @@ const transferenciaSemana = pedidosSemana
 
           {cargandoAdmin && <p>Cargando pedidos...</p>}
 
-          {pedidos.map((p) => {
+          {pedidos.filter((p) => !p.pagado && p.estado !== "cancelado").map((p) => {
             const lineas = detalles.filter(
               (d) => d.pedido_id === p.id
             );
 
             return (
               <div key={p.id} style={estilos.tarjeta}>
-                <h3>Pedido #{p.id} — Mesa {p.mesa}</h3>
+                <h3>Cuenta #{p.id} — Mesa {p.mesa}</h3>
                 <p>Fecha: {new Date(p.creado_en).toLocaleString("es-ES")}</p>
                 <p>Pago: {p.metodo_pago}</p>
 
@@ -839,11 +839,11 @@ const transferenciaSemana = pedidosSemana
           <p>Los pedidos y las mesas se actualizan automáticamente cada 5 segundos.</p>
           <p role="status" style={{ fontSize: "13px", color: estadoSincronizacion.startsWith("Error") ? "red" : "green" }}>{estadoSincronizacion}</p>
           {cargandoAdmin && <p>Cargando pedidos...</p>}
-          {pedidos.filter((p) => p.estado !== "cancelado").map((p) => {
+          {pedidos.filter((p) => !p.pagado && p.estado !== "cancelado").map((p) => {
             const lineas = detalles.filter((d) => d.pedido_id === p.id);
             return (
               <div key={p.id} style={estilos.tarjeta}>
-                <h3>Pedido #{p.id} — Mesa {p.mesa}</h3>
+                <h3>Cuenta #{p.id} — Mesa {p.mesa}</h3>
                 <p>Fecha: {new Date(p.creado_en).toLocaleString("es-ES")}</p>
                 <p>Forma de pago: {p.metodo_pago}</p>
                 {lineas.map((d) => <p key={d.id}>{d.nombre_producto} × {d.cantidad}</p>)}
@@ -859,7 +859,7 @@ const transferenciaSemana = pedidosSemana
               </div>
             );
           })}
-          {!cargandoAdmin && pedidos.filter((p) => p.estado !== "cancelado").length === 0 && <p>No hay pedidos activos.</p>}
+          {!cargandoAdmin && pedidos.filter((p) => !p.pagado && p.estado !== "cancelado").length === 0 && <p>No hay cuentas abiertas ni pedidos activos.</p>}
         </div>
       </main>
     );
@@ -1009,7 +1009,8 @@ const transferenciaSemana = pedidosSemana
               )}
             </section>
 
-            <h2>Añadir al pedido</h2>
+            <h2>Añadir productos</h2>
+            <p>Al enviar, este carrito se limpia para preparar otro pedido. Tu consumo acumulado de arriba no se borra: permanece en la cuenta hasta que se confirme el pago.</p>
 
             {carrito.map((p) => (
               <div key={p.id} style={estilos.fila}>
