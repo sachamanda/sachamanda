@@ -329,12 +329,34 @@ useEffect(() => {
     if (errorAlerta) {
       setMensaje("Pedido registrado, pero falló la comprobación del inventario: " + errorAlerta.message);
     } else {
-      setMensaje("¡Pedido registrado correctamente!");
+      setMensaje("¡Pedido añadido a la cuenta de la mesa " + mesa + "! Puedes realizar otro pedido y se acumulará.");
     }
   }
 
   setGuardando(false);
 } 
+  async function solicitarPago() {
+    if (!mesa) return;
+    const { error } = await supabase.rpc("solicitar_pago_mesa", { p_mesa: Number(mesa) });
+    if (error) { setMensaje("No se pudo solicitar el pago: " + error.message); return; }
+    setMensaje("Solicitud de pago enviada. Espera la confirmación del administrador.");
+  }
+
+  async function cambiarHabilitacionMesa(m) {
+    const { error } = await supabase.rpc("cambiar_habilitacion_mesa", { p_mesa: Number(m.numero_mesa), p_habilitada: !m.habilitada });
+    if (error) { setMensaje("No se pudo cambiar la mesa: " + error.message); return; }
+    const { data } = await supabase.from("mesas_control").select("*").order("numero_mesa");
+    setMesas(data || []);
+  }
+
+  async function confirmarPagoMesa(m) {
+    if (!window.confirm("¿Confirmas que has recibido el pago completo de la mesa " + m.numero_mesa + "?")) return;
+    const { error } = await supabase.rpc("confirmar_pago_mesa", { p_mesa: Number(m.numero_mesa) });
+    if (error) { setMensaje("No se pudo cerrar la cuenta: " + error.message); return; }
+    const { data } = await supabase.from("mesas_control").select("*").order("numero_mesa");
+    setMesas(data || []);
+    setMensaje("Pago confirmado. Cuenta a cero y mesa cerrada.");
+  }
   async function iniciarSesion(e) {
     e.preventDefault();
     setMensaje("");
