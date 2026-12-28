@@ -532,10 +532,11 @@ async function cambiarCantidadInventario(item) {
 }
 
   async function cambiarEstado(pedido, nuevoEstado) {
+    const ids = pedido.ids?.length ? pedido.ids : [pedido.id];
     const { error } = await supabase
       .from("pedidos")
       .update({ estado: nuevoEstado })
-      .eq("id", pedido.id);
+      .in("id", ids);
 
     if (error) {
       setMensaje("Error al actualizar pedido: " + error.message);
@@ -544,7 +545,7 @@ async function cambiarCantidadInventario(item) {
 
     setPedidos((actual) =>
       actual.map((p) =>
-        p.id === pedido.id ? { ...p, estado: nuevoEstado } : p
+        ids.includes(p.id) ? { ...p, estado: nuevoEstado } : p
       )
     );
   }
@@ -596,6 +597,44 @@ const efectivoSemana = pedidosSemana
 const transferenciaSemana = pedidosSemana
   .filter(p => p.metodo_pago === "Transferencia bancaria")
   .reduce((s, p) => s + Number(p.total), 0);
+
+  // Una sola tarjeta por cuenta/sesión de mesa, incluso si hubiera pedidos antiguos duplicados.
+  const cuentasAbiertas = Object.values(
+    pedidos
+      .filter((p) => !p.pagado && p.estado !== "cancelado")
+      .reduce((grupos, p) => {
+        const clave = p.cuenta_id || "pedido-" + p.id;
+        if (!grupos[clave]) {
+          grupos[clave] = {
+            ...p,
+            ids: [],
+            total: 0,
+            lineas: [],
+          };
+        }
+        const cuenta = grupos[clave];
+        cuenta.ids.push(p.id);
+        cuenta.total += Number(p.total || 0);
+        if (new Date(p.creado_en) < new Date(cuenta.creado_en)) {
+          cuenta.creado_en = p.creado_en;
+        }
+        if (p.solicitud_pago) cuenta.solicitud_pago = true;
+        return grupos;
+      }, {})
+  ).map((cuenta) => {
+    const ids = new Set(cuenta.ids);
+    const lineas = detalles.filter((d) => ids.has(d.pedido_id));
+    const agrupadas = Object.values(lineas.reduce((acc, d) => {
+      const clave = [d.producto_id, d.nombre_producto, d.precio_unitario].join("|");
+      if (!acc[clave]) acc[clave] = { ...d };
+      else {
+        acc[clave].cantidad += Number(d.cantidad || 0);
+        acc[clave].subtotal += Number(d.subtotal || 0);
+      }
+      return acc;
+    }, {}));
+    return { ...cuenta, lineas: agrupadas };
+  });
   if (recuperacionPassword) {
     return (
       <main style={estilos.fondo}>
@@ -759,28 +798,19 @@ const transferenciaSemana = pedidosSemana
 
           {cargandoAdmin && <p>Cargando pedidos...</p>}
 
-          {pedidos.filter((p) => !p.pagado && p.estado !== "cancelado").map((p) => {
-            const lineas = detalles.filter(
-              (d) => d.pedido_id === p.id
-            );
-
-            return (
-              <div key={p.id} style={estilos.tarjeta}>
+          {cuentasAbiertas.map((p) => (
+              <div key={p.cuenta_id || p.id} style={estilos.tarjeta}>
                 <h3>Cuenta #{p.id} — Mesa {p.mesa}</h3>
                 <p>Fecha: {new Date(p.creado_en).toLocaleString("es-ES")}</p>
                 <p>Pago: {p.metodo_pago}</p>
-
-                {lineas.map((d) => (
-                  <p key={d.id}>
+                {p.lineas.map((d, index) => (
+                  <p key={d.id || index}>
                     {d.nombre_producto} × {d.cantidad} — $
                     {Number(d.subtotal).toFixed(2)}
                   </p>
                 ))}
-
-                <strong>Total: ${Number(p.total).toFixed(2)}</strong>
-
+                <strong>Total de la cuenta: ${Number(p.total).toFixed(2)}</strong>
                 <p>Estado: {p.estado}</p>
-
                 <select
                   style={estilos.selector}
                   value={p.estado}
@@ -792,8 +822,7 @@ const transferenciaSemana = pedidosSemana
                   <option value="cancelado">Cancelado</option>
                 </select>
               </div>
-            );
-          })}
+          ))}
             </>
           )}
 
@@ -839,27 +868,23 @@ const transferenciaSemana = pedidosSemana
           <p>Los pedidos y las mesas se actualizan automáticamente cada 5 segundos.</p>
           <p role="status" style={{ fontSize: "13px", color: estadoSincronizacion.startsWith("Error") ? "red" : "green" }}>{estadoSincronizacion}</p>
           {cargandoAdmin && <p>Cargando pedidos...</p>}
-          {pedidos.filter((p) => !p.pagado && p.estado !== "cancelado").map((p) => {
-            const lineas = detalles.filter((d) => d.pedido_id === p.id);
-            return (
-              <div key={p.id} style={estilos.tarjeta}>
+          {cuentasAbiertas.map((p) => (
+              <div key={p.cuenta_id || p.id} style={estilos.tarjeta}>
                 <h3>Cuenta #{p.id} — Mesa {p.mesa}</h3>
                 <p>Fecha: {new Date(p.creado_en).toLocaleString("es-ES")}</p>
                 <p>Forma de pago: {p.metodo_pago}</p>
-                {lineas.map((d) => <p key={d.id}>{d.nombre_producto} × {d.cantidad}</p>)}
-                <strong>Total: ${Number(p.total).toFixed(2)}</strong>
+                {p.lineas.map((d, index) => <p key={d.id || index}>{d.nombre_producto} × {d.cantidad}</p>)}
+                <strong>Total de la cuenta: ${Number(p.total).toFixed(2)}</strong>
                 <p>Estado: {p.estado}</p>
-                {p.solicitud_pago && !p.pagado && <p style={{ color: "#9a5b00", fontWeight: "bold" }}>SOLICITA LA CUENTA — pendiente de confirmación del administrador</p>}
-                {p.pagado && <p style={{ color: "green", fontWeight: "bold" }}>PAGADO</p>}
+                {p.solicitud_pago && <p style={{ color: "#9a5b00", fontWeight: "bold" }}>SOLICITA LA CUENTA — pendiente de confirmación del administrador</p>}
                 <select style={estilos.selector} value={p.estado} onChange={(e) => cambiarEstado(p, e.target.value)}>
                   <option value="recibido">Recibido</option>
                   <option value="preparando">Preparando</option>
                   <option value="servido">Servido</option>
                 </select>
               </div>
-            );
-          })}
-          {!cargandoAdmin && pedidos.filter((p) => !p.pagado && p.estado !== "cancelado").length === 0 && <p>No hay cuentas abiertas ni pedidos activos.</p>}
+          ))}
+          {!cargandoAdmin && cuentasAbiertas.length === 0 && <p>No hay cuentas abiertas ni pedidos activos.</p>
         </div>
       </main>
     );
@@ -1010,7 +1035,7 @@ const transferenciaSemana = pedidosSemana
             </section>
 
             <h2>Añadir productos</h2>
-            <p>Al enviar, este carrito se limpia para preparar otro pedido. Tu consumo acumulado de arriba no se borra: permanece en la cuenta hasta que se confirme el pago.</p>
+            <p>Los productos que ya has enviado aparecen en tu consumo acumulado y no se pueden modificar. Aquí puedes preparar un nuevo pedido; todos se sumarán a la misma cuenta de tu mesa.</p>
 
             {carrito.map((p) => (
               <div key={p.id} style={estilos.fila}>
