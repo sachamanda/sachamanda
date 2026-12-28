@@ -16,6 +16,7 @@ export default function Home() {
   const [productos, setProductos] = useState([]);
   const [carrito, setCarrito] = useState([]);
   const [cantidadesCarta, setCantidadesCarta] = useState({});
+  const [mesaSeleccionadaCamarero, setMesaSeleccionadaCamarero] = useState(null);
   const [consumoMesa, setConsumoMesa] = useState([]);
   const [categoria, setCategoria] = useState("Platos");
   const [mesa, setMesa] = useState("");
@@ -562,6 +563,16 @@ async function cambiarCantidadInventario(item) {
   }
 }
 
+  async function aceptarPedido(pedido) {
+    const ids = pedido.ids?.length ? pedido.ids : [pedido.id];
+    const pendientes = ids.filter((id) => pedidos.some((p) => p.id === id && p.aceptado === false));
+    if (pendientes.length === 0) return;
+    const { error } = await supabase.from("pedidos").update({ aceptado: true }).in("id", pendientes);
+    if (error) { setMensaje("No se pudo aceptar el pedido: " + error.message); return; }
+    setPedidos((actual) => actual.map((p) => pendientes.includes(p.id) ? { ...p, aceptado: true } : p));
+    setMensaje("Pedido de mesa " + pedido.mesa + " aceptado.");
+  }
+
   async function cambiarEstado(pedido, nuevoEstado) {
     const ids = pedido.ids?.length ? pedido.ids : [pedido.id];
     const { error } = await supabase
@@ -650,6 +661,7 @@ const transferenciaSemana = pedidosSemana
           cuenta.creado_en = p.creado_en;
         }
         if (p.solicitud_pago) cuenta.solicitud_pago = true;
+        if (p.aceptado === false) cuenta.aceptado = false;
         return grupos;
       }, {})
   ).map((cuenta) => {
@@ -879,6 +891,12 @@ const transferenciaSemana = pedidosSemana
   }
 
   if (mostrarAdmin && esCamarero) {
+    const cuentaSeleccionada = mesaSeleccionadaCamarero
+      ? cuentasAbiertas.find((p) => Number(p.mesa) === Number(mesaSeleccionadaCamarero))
+      : null;
+    const mesaActual = mesaSeleccionadaCamarero
+      ? mesas.find((m) => Number(m.numero_mesa) === Number(mesaSeleccionadaCamarero))
+      : null;
     return (
       <main style={estilos.fondo}>
         <header style={estilos.cabecera}>
@@ -887,36 +905,46 @@ const transferenciaSemana = pedidosSemana
         </header>
         <div style={estilos.contenedor}>
           <button style={estilos.boton} onClick={cerrarSesion}>CERRAR SESIÓN</button>
-          <h2>Mesas y pedidos</h2>
-          <p>Estado, productos y cuentas se actualizan automáticamente cada 5 segundos.</p>
+          <h2>Mesas</h2>
+          <p>Toca una mesa para consultar su cuenta. Las mesas con pedidos nuevos parpadean hasta que se acepten.</p>
           <p role="status" style={{ fontSize: "13px", color: estadoSincronizacion.startsWith("Error") ? "red" : "green" }}>{estadoSincronizacion}</p>
-          {cargandoAdmin && <p>Cargando mesas y pedidos...</p>}
-          {mesas.map((m) => {
-            const cuenta = cuentasAbiertas.find((p) => Number(p.mesa) === Number(m.numero_mesa));
-            return (
-              <div key={m.numero_mesa} style={estilos.tarjeta}>
-                <h3>Mesa {m.numero_mesa} — {String(m.estado || "cerrada").replace("_", " ").toUpperCase()}</h3>
-                <p>{m.habilitada ? "Habilitada" : "No habilitada"}</p>
-                {cuenta ? (
-                  <>
-                    <p><strong>Cuenta #{cuenta.id}</strong></p>
-                    <p>Forma de pago: {cuenta.metodo_pago}</p>
-                    <h4>Pedido:</h4>
-                    {cuenta.lineas.map((d, index) => <p key={d.id || index}>{d.nombre_producto} × {d.cantidad} — ${Number(d.subtotal || 0).toFixed(2)}</p>)}
-                    <strong>Total: ${Number(cuenta.total).toFixed(2)}</strong>
-                    <p>Estado: {cuenta.estado}</p>
-                    {cuenta.solicitud_pago && <p style={{ color: "#9a5b00", fontWeight: "bold" }}>EL CLIENTE HA SOLICITADO PAGAR</p>}
-                    <label>Actualizar estado del pedido</label>
-                    <select style={estilos.selector} value={cuenta.estado} onChange={(e) => cambiarEstado(cuenta, e.target.value)}>
-                      <option value="recibido">Recibido</option>
-                      <option value="preparando">Preparando</option>
-                      <option value="servido">Servido</option>
-                    </select>
-                  </>
-                ) : <p>{m.estado === "ocupada" ? "Mesa reservada; todavía no ha enviado productos." : "Sin pedido activo."}</p>}
-              </div>
-            );
-          })}
+          {cargandoAdmin && <p>Cargando mesas...</p>}
+          <div style={estilos.rejillaMesas}>
+            {Array.from({ length: 15 }, (_, index) => {
+              const numero = index + 1;
+              const m = mesas.find((item) => Number(item.numero_mesa) === numero);
+              const cuenta = cuentasAbiertas.find((p) => Number(p.mesa) === numero);
+              const pendiente = Boolean(cuenta && cuenta.aceptado === false);
+              return (
+                <button key={numero} type="button" onClick={() => setMesaSeleccionadaCamarero(numero)}
+                  style={{ ...estilos.iconoMesa, background: pendiente ? "#fff0d6" : cuenta ? "#e5f1e7" : "#f1f1f1", borderColor: pendiente ? "#c47a00" : cuenta ? "#174d35" : "#aaa", outline: mesaSeleccionadaCamarero === numero ? "3px solid #c47a00" : "none", animation: pendiente ? "parpadeoMesa 1s infinite" : "none" }}>
+                  <span style={{ fontSize: "27px" }}>🪑</span>
+                  <strong>Mesa {numero}</strong>
+                  <small>{pendiente ? "PEDIDO NUEVO" : cuenta ? "OCUPADA" : m?.habilitada ? "DISPONIBLE" : "CERRADA"}</small>
+                </button>
+              );
+            })}
+          </div>
+          {mesaSeleccionadaCamarero && (
+            <section style={estilos.tarjeta}>
+              <button style={estilos.botonSecundario} onClick={() => setMesaSeleccionadaCamarero(null)}>← VOLVER A LAS MESAS</button>
+              <h2>Mesa {mesaSeleccionadaCamarero}</h2>
+              {cuentaSeleccionada ? (
+                <>
+                  <p><strong>Cuenta #{cuentaSeleccionada.id}</strong></p>
+                  <p>Forma de pago: {cuentaSeleccionada.metodo_pago}</p>
+                  <h3>Productos</h3>
+                  {cuentaSeleccionada.lineas.map((d, index) => <p key={d.id || index}>{d.nombre_producto} × {d.cantidad} — ${Number(d.subtotal || 0).toFixed(2)}</p>)}
+                  <h2>Total: ${Number(cuentaSeleccionada.total).toFixed(2)}</h2>
+                  {cuentaSeleccionada.solicitud_pago && <p style={{ color: "#9a5b00", fontWeight: "bold" }}>EL CLIENTE HA SOLICITADO PAGAR</p>}
+                  {cuentaSeleccionada.aceptado === false ? (
+                    <button style={estilos.botonFinal} onClick={() => aceptarPedido(cuentaSeleccionada)}>ACEPTAR PEDIDO</button>
+                  ) : <p style={{ color: "#174d35", fontWeight: "bold" }}>✓ PEDIDO ACEPTADO</p>}
+                </>
+              ) : <p>{mesaActual?.estado === "ocupada" ? "Mesa reservada; todavía no ha enviado productos." : "No hay una cuenta activa en esta mesa."}</p>}
+            </section>
+          )}
+          {mensaje && <p style={estilos.mensaje}>{mensaje}</p>}
         </div>
       </main>
     );
@@ -1143,7 +1171,7 @@ const transferenciaSemana = pedidosSemana
   );
 }
 
-const estilos = {
+const estilos = {\n  "@keyframes parpadeoMesa": { from: { opacity: 1 }, to: { opacity: 0.35 } },
   fondo: {
     minHeight: "100vh",
     background: "#fffaf0",
@@ -1215,6 +1243,25 @@ const estilos = {
     borderRadius: "6px",
     padding: "10px 14px",
     cursor: "pointer",
+  },
+  rejillaMesas: {
+    display: "grid",
+    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+    gap: "10px",
+    marginTop: "15px",
+  },
+  iconoMesa: {
+    minHeight: "105px",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "5px",
+    border: "2px solid",
+    borderRadius: "12px",
+    cursor: "pointer",
+    color: "#222",
+    padding: "8px 4px",
   },
   botonCantidad: {
     width: "34px",
