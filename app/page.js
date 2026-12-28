@@ -370,22 +370,29 @@ async function cambiarCantidadInventario(item) {
     return;
   }
 
-  const { error } = await supabase
+  const { data: actualizada, error } = await supabase
     .from("inventario")
     .update({
       cantidad,
       actualizado_en: new Date().toISOString(),
     })
-    .eq("id", item.id);
+    .eq("id", item.id)
+    .select("id, producto, cantidad")
+    .maybeSingle();
 
   if (error) {
-    setMensaje("Error al actualizar inventario: " + error.message);
+    setMensaje("Error al guardar inventario en Supabase: " + error.message);
+    return;
+  }
+
+  if (!actualizada) {
+    setMensaje("No se guardó ningún cambio en Supabase. Comprueba los permisos de administrador.");
     return;
   }
 
   setInventario((actual) =>
     actual.map((i) =>
-      i.id === item.id ? { ...i, cantidad } : i
+      i.id === actualizada.id ? { ...i, cantidad: actualizada.cantidad } : i
     )
   );
 
