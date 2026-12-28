@@ -107,7 +107,7 @@ const [guardandoPassword, setGuardandoPassword] = useState(false);
 
   useEffect(() => {
     async function cargarMesasPublicas() {
-      const { data, error } = await supabase.from("mesas_control").select("numero_mesa, habilitada, estado").eq("habilitada", true).neq("estado", "pendiente_pago").order("numero_mesa");
+      const { data, error } = await supabase.from("mesas_control").select("numero_mesa, habilitada, estado").eq("habilitada", true).order("numero_mesa");
       if (error) { setMensaje("No se pudieron cargar las mesas: " + error.message); return; }
       setMesasPublicas(data || []);
       if (data && data.length && !data.some((m) => String(m.numero_mesa) === String(mesa))) setMesa(String(data[0].numero_mesa));
@@ -363,7 +363,7 @@ useEffect(() => {
     if (!mesa) return;
     const { error } = await supabase.rpc("solicitar_pago_mesa", { p_mesa: Number(mesa) });
     if (error) { setMensaje("No se pudo solicitar el pago: " + error.message); return; }
-    setMensaje("Solicitud de pago enviada. Espera la confirmación del administrador.");
+    setMensaje("Solicitud de pago enviada. Tu consumo seguirá visible hasta que el administrador confirme el pago.");
   }
 
   async function cambiarHabilitacionMesa(m) {
@@ -951,7 +951,7 @@ const transferenciaSemana = pedidosSemana
             <h2>Selecciona tu mesa</h2>
             {mesasPublicas.length > 0 ? (
               <select style={estilos.selector} value={mesa} onChange={(e) => setMesa(e.target.value)}>
-                {mesasPublicas.map((m) => <option key={m.numero_mesa} value={m.numero_mesa}>Mesa {m.numero_mesa}</option>)}
+                {mesasPublicas.map((m) => <option key={m.numero_mesa} value={m.numero_mesa} disabled={m.estado === "pendiente_pago"}>Mesa {m.numero_mesa}{m.estado === "pendiente_pago" ? " — pendiente de pago" : ""}</option>)}
               </select>
             ) : (
               <p style={estilos.tarjeta}>En este momento no hay mesas habilitadas. El personal debe activar una mesa para que puedas realizar tu pedido.</p>
@@ -1050,12 +1050,12 @@ const transferenciaSemana = pedidosSemana
             <button
               style={estilos.botonFinal}
               onClick={guardarVenta}
-              disabled={guardando || carrito.length === 0 || !mesa || mesasPublicas.length === 0}
+              disabled={guardando || carrito.length === 0 || !mesa || !mesasPublicas.some((m) => String(m.numero_mesa) === String(mesa) && m.estado !== "pendiente_pago")}
             >
               {guardando ? "GUARDANDO..." : "REALIZAR PEDIDO"}
             </button>
 
-            <button style={{ ...estilos.botonFinal, background: "#9a5b00", marginTop: "10px" }} onClick={solicitarPago} disabled={!mesa}>
+            <button style={{ ...estilos.botonFinal, background: "#9a5b00", marginTop: "10px" }} onClick={solicitarPago} disabled={!mesa || consumoMesa.length === 0 || mesasPublicas.some((m) => String(m.numero_mesa) === String(mesa) && m.estado === "pendiente_pago")}>
               PAGAR / SOLICITAR CUENTA
             </button>
           </>
