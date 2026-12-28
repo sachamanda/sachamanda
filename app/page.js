@@ -586,23 +586,19 @@ const transferenciaSemana = pedidosSemana
 
           <h2>Productos</h2>
 
-          {productos.map((p) => (
-            <div key={p.id} style={estilos.fila}>
-              <div style={{ flex: 1 }}>
-                <strong>{p.nombre}</strong>
-                <div>${Number(p.precio).toFixed(2)}</div>
-                <small>{p.categoria}</small>
-                {p.categoria === "Platos" ? (
-                  <p style={{ fontSize: "12px", marginBottom: 0 }}>
-                    Disponibilidad automática según inventario
-                  </p>
-                ) : (
+          <h3>Disponibilidad manual — Porciones y Bebidas</h3>
+          {productos
+            .filter((p) => p.categoria === "Porciones" || p.categoria === "Bebidas")
+            .map((p) => (
+              <div key={p.id} style={estilos.fila}>
+                <div style={{ flex: 1 }}>
+                  <strong>{p.nombre}</strong>
+                  <div>${Number(p.precio).toFixed(2)}</div>
+                  <small>{p.categoria}</small>
                   <p style={{ fontSize: "12px", marginBottom: 0 }}>
                     {p.disponible ? "DISPONIBLE" : "NO DISPONIBLE"}
                   </p>
-                )}
-              </div>
-              {p.categoria !== "Platos" && (
+                </div>
                 <button
                   style={{
                     ...estilos.boton,
@@ -612,9 +608,24 @@ const transferenciaSemana = pedidosSemana
                 >
                   {p.disponible ? "MARCAR NO DISPONIBLE" : "MARCAR DISPONIBLE"}
                 </button>
-              )}
-            </div>
-          ))}
+              </div>
+            ))}
+
+          <h3>Disponibilidad automática según inventario — Platos</h3>
+          {productos
+            .filter((p) => p.categoria === "Platos")
+            .map((p) => (
+              <div key={p.id} style={estilos.fila}>
+                <div style={{ flex: 1 }}>
+                  <strong>{p.nombre}</strong>
+                  <div>${Number(p.precio).toFixed(2)}</div>
+                  <small>{p.categoria}</small>
+                  <p style={{ fontSize: "12px", marginBottom: 0 }}>
+                    Automática según existencias del inventario
+                  </p>
+                </div>
+              </div>
+            ))}
             <h2>Inventario</h2>
 
 {cargandoInventario && <p>Cargando inventario...</p>}
