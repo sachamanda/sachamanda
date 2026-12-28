@@ -31,6 +31,7 @@ export default function Home() {
   const [estadoSincronizacion, setEstadoSincronizacion] = useState("Esperando actualización...");
 const [inventario, setInventario] = useState([]);
 const [cargandoInventario, setCargandoInventario] = useState(false);
+const [creandoAccesoCamarero, setCreandoAccesoCamarero] = useState(false);
   const esAdmin = usuario?.app_metadata?.role === "admin";
   const esCamarero = usuario?.app_metadata?.role === "camarero";
   const esPersonal = esAdmin || esCamarero;
@@ -300,6 +301,22 @@ useEffect(() => {
   setMensaje("Sesión cerrada.");
 }
 
+async function crearAccesoCamarero() {
+  const confirmar = window.confirm("Se enviará una invitación para crear la contraseña del camarero al mismo buzón de Gmail. ¿Continuar?");
+  if (!confirmar) return;
+  setCreandoAccesoCamarero(true);
+  setMensaje("Enviando invitación al camarero...");
+  const { data, error } = await supabase.functions.invoke("crear-acceso-camarero", { method: "POST" });
+  if (error) {
+    setMensaje("No se pudo enviar la invitación: " + error.message);
+  } else if (data?.error) {
+    setMensaje("No se pudo enviar la invitación: " + data.error);
+  } else {
+    setMensaje(data?.message || "Invitación enviada correctamente.");
+  }
+  setCreandoAccesoCamarero(false);
+}
+
 async function cambiarDisponibilidadProducto(producto) {
   const nuevaDisponibilidad = !producto.disponible;
 
@@ -453,6 +470,14 @@ const transferenciaSemana = pedidosSemana
         <div style={estilos.contenedor}>
           <button style={estilos.boton} onClick={cerrarSesion}>
             CERRAR SESIÓN
+          </button>
+
+          <button
+            style={{ ...estilos.boton, width: "100%", marginTop: "8px" }}
+            onClick={crearAccesoCamarero}
+            disabled={creandoAccesoCamarero}
+          >
+            {creandoAccesoCamarero ? "ENVIANDO INVITACIÓN..." : "CREAR ACCESO DE CAMARERO"}
           </button>
 
           <button style={{ ...estilos.boton, width: "100%", marginTop: "8px" }} onClick={() => window.location.reload()}>
