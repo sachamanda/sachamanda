@@ -6,7 +6,8 @@ import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  { auth: { flowType: "pkce", detectSessionInUrl: false } }
 );
 
 const categorias = ["Platos", "Porciones", "Bebidas"];
@@ -40,13 +41,12 @@ const [guardandoPassword, setGuardandoPassword] = useState(false);
   const esPersonal = esAdmin || esCamarero;
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setUsuario(data.session?.user ?? null);
-    });
+    let activo = true;
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!activo) return;
       setUsuario(session?.user ?? null);
       if (event === "PASSWORD_RECOVERY") {
         setRecuperacionPassword(true);
@@ -55,7 +55,33 @@ const [guardandoPassword, setGuardandoPassword] = useState(false);
       }
     });
 
-    return () => subscription.unsubscribe();
+    async function recuperarSesion() {
+      const code = new URLSearchParams(window.location.search).get("code");
+      if (code) {
+        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+        if (!activo) return;
+        if (error) {
+          setMensaje("El enlace de recuperación no se pudo validar: " + error.message + ". Solicita un enlace nuevo.");
+          setMostrarAdmin(true);
+          return;
+        }
+        setUsuario(data.session?.user ?? null);
+        setRecuperacionPassword(true);
+        setMostrarAdmin(true);
+        setMensaje("Enlace validado. Crea ahora la contraseña del camarero.");
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+      }
+      const { data } = await supabase.auth.getSession();
+      if (activo) setUsuario(data.session?.user ?? null);
+    }
+
+    recuperarSesion();
+
+    return () => {
+      activo = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
