@@ -536,6 +536,29 @@ const efectivoSemana = pedidosSemana
 const transferenciaSemana = pedidosSemana
   .filter(p => p.metodo_pago === "Transferencia bancaria")
   .reduce((s, p) => s + Number(p.total), 0);
+  if (recuperacionPassword) {
+    return (
+      <main style={estilos.fondo}>
+        <header style={estilos.cabecera}><h1>SACHAMANDA</h1><p>Crear contraseña de camarero</p></header>
+        <div style={estilos.contenedor}>
+          <section style={estilos.tarjeta}>
+            <h2>Crear contraseña de camarero</h2>
+            <form onSubmit={guardarNuevaPassword}>
+              <label>Nueva contraseña (mínimo 8 caracteres)</label>
+              <input style={estilos.selector} type="password" value={nuevaPassword}
+                onChange={(e) => setNuevaPassword(e.target.value)} minLength={8}
+                required autoComplete="new-password" />
+              <button style={estilos.boton} type="submit" disabled={guardandoPassword}>
+                {guardandoPassword ? "GUARDANDO..." : "GUARDAR CONTRASEÑA"}
+              </button>
+            </form>
+            {mensaje && <p style={estilos.mensaje}>{mensaje}</p>}
+          </section>
+        </div>
+      </main>
+    );
+  }
+
   if (mostrarAdmin && esAdmin) {
     return (
       <main style={estilos.fondo}>
