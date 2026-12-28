@@ -106,7 +106,7 @@ const [guardandoPassword, setGuardandoPassword] = useState(false);
 
   useEffect(() => {
     async function cargarMesasPublicas() {
-      const { data, error } = await supabase.from("mesas_control").select("numero_mesa, habilitada, estado").eq("habilitada", true).order("numero_mesa");
+      const { data, error } = await supabase.from("mesas_control").select("numero_mesa, habilitada, estado").eq("habilitada", true).neq("estado", "pendiente_pago").order("numero_mesa");
       if (error) { setMensaje("No se pudieron cargar las mesas: " + error.message); return; }
       setMesasPublicas(data || []);
       if (data && data.length && !data.some((m) => String(m.numero_mesa) === String(mesa))) setMesa(String(data[0].numero_mesa));
