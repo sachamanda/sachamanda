@@ -32,6 +32,9 @@ export default function Home() {
 const [inventario, setInventario] = useState([]);
 const [cargandoInventario, setCargandoInventario] = useState(false);
 const [creandoAccesoCamarero, setCreandoAccesoCamarero] = useState(false);
+const [recuperacionPassword, setRecuperacionPassword] = useState(false);
+const [nuevaPassword, setNuevaPassword] = useState("");
+const [guardandoPassword, setGuardandoPassword] = useState(false);
   const esAdmin = usuario?.app_metadata?.role === "admin";
   const esCamarero = usuario?.app_metadata?.role === "camarero";
   const esPersonal = esAdmin || esCamarero;
@@ -43,8 +46,13 @@ const [creandoAccesoCamarero, setCreandoAccesoCamarero] = useState(false);
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       setUsuario(session?.user ?? null);
+      if (event === "PASSWORD_RECOVERY") {
+        setRecuperacionPassword(true);
+        setMostrarAdmin(true);
+        setMensaje("Crea ahora la contraseña del camarero.");
+      }
     });
 
     return () => subscription.unsubscribe();
@@ -299,6 +307,31 @@ useEffect(() => {
   setMostrarAdmin(false);
   setPassword("");
   setMensaje("Sesión cerrada.");
+}
+
+async function enviarEnlaceCrearPasswordCamarero() {
+  setMensaje("Enviando enlace para crear la contraseña...");
+  const { error } = await supabase.auth.resetPasswordForEmail("jjenterprise0125+camarero@gmail.com");
+  if (error) setMensaje("No se pudo enviar el enlace: " + error.message);
+  else setMensaje("Enlace enviado. Abre el nuevo correo y pulsa el enlace para crear la contraseña del camarero.");
+}
+
+async function guardarNuevaPassword(e) {
+  e.preventDefault();
+  if (nuevaPassword.length < 8) {
+    setMensaje("La contraseña debe tener al menos 8 caracteres.");
+    return;
+  }
+  setGuardandoPassword(true);
+  const { error } = await supabase.auth.updateUser({ password: nuevaPassword });
+  if (error) setMensaje("No se pudo guardar la contraseña: " + error.message);
+  else {
+    setRecuperacionPassword(false);
+    setNuevaPassword("");
+    setMostrarAdmin(true);
+    setMensaje("Contraseña del camarero creada. Ya puedes entrar con el alias y la nueva contraseña.");
+  }
+  setGuardandoPassword(false);
 }
 
 async function crearAccesoCamarero() {
@@ -672,7 +705,26 @@ const transferenciaSemana = pedidosSemana
           ACCESO PERSONAL
         </button>
 
-        {mostrarAdmin ? (
+        {recuperacionPassword ? (
+          <section style={estilos.tarjeta}>
+            <h2>Crear contraseña de camarero</h2>
+            <form onSubmit={guardarNuevaPassword}>
+              <label>Nueva contraseña (mínimo 8 caracteres)</label>
+              <input
+                style={estilos.selector}
+                type="password"
+                value={nuevaPassword}
+                onChange={(e) => setNuevaPassword(e.target.value)}
+                minLength={8}
+                required
+                autoComplete="new-password"
+              />
+              <button style={estilos.boton} type="submit" disabled={guardandoPassword}>
+                {guardandoPassword ? "GUARDANDO..." : "GUARDAR CONTRASEÑA"}
+              </button>
+            </form>
+          </section>
+        ) : mostrarAdmin ? (
           <section style={estilos.tarjeta}>
             <h2>Acceso de personal</h2>
             <p>Administrador: jjenterprise0125@gmail.com</p>
@@ -701,6 +753,13 @@ const transferenciaSemana = pedidosSemana
                 ENTRAR
               </button>
             </form>
+
+            <button
+              style={{ ...estilos.boton, width: "100%", marginTop: "8px" }}
+              onClick={enviarEnlaceCrearPasswordCamarero}
+            >
+              CREAR / RECUPERAR CONTRASEÑA DE CAMARERO
+            </button>
 
             <button
               style={estilos.botonSecundario}
