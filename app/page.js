@@ -884,7 +884,7 @@ const transferenciaSemana = pedidosSemana
                 </select>
               </div>
           ))}
-          {!cargandoAdmin && cuentasAbiertas.length === 0 && <p>No hay cuentas abiertas ni pedidos activos.</p>
+          {!cargandoAdmin && cuentasAbiertas.length === 0 && <p>No hay cuentas abiertas ni pedidos activos.</p>}
         </div>
       </main>
     );
