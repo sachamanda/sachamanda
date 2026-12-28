@@ -23,6 +23,7 @@ export default function Home() {
 
   const [usuario, setUsuario] = useState(null);
   const [mostrarAdmin, setMostrarAdmin] = useState(false);
+  const [seccionAdmin, setSeccionAdmin] = useState("pedidos");
   const [email, setEmail] = useState("Jjenterprise0125@gmail.com");
   const [password, setPassword] = useState("");
   const [pedidos, setPedidos] = useState([]);
@@ -567,7 +568,7 @@ const transferenciaSemana = pedidosSemana
           <p>Panel de administración</p>
         </header>
 
-        <div style={estilos.contenedor}>
+        <div style={{ ...estilos.contenedor, paddingBottom: "100px" }}>
           <button style={estilos.boton} onClick={cerrarSesion}>
             CERRAR SESIÓN
           </button>
@@ -584,90 +585,92 @@ const transferenciaSemana = pedidosSemana
             ACTUALIZAR PANEL
           </button>
 
-          <h2>Productos</h2>
+          {seccionAdmin === "productos" && (
+            <>
+              <h2>Productos</h2>
+              <h3>Disponibilidad manual — Porciones y Bebidas</h3>
+              {productos
+                .filter((p) => p.categoria === "Porciones" || p.categoria === "Bebidas")
+                .map((p) => (
+                  <div key={p.id} style={estilos.fila}>
+                    <div style={{ flex: 1 }}>
+                      <strong>{p.nombre}</strong>
+                      <div>${Number(p.precio).toFixed(2)}</div>
+                      <small>{p.categoria}</small>
+                      <p style={{ fontSize: "12px", marginBottom: 0 }}>
+                        {p.disponible ? "DISPONIBLE" : "NO DISPONIBLE"}
+                      </p>
+                    </div>
+                    <button
+                      style={{
+                        ...estilos.boton,
+                        background: p.disponible ? "#8b2525" : "#174d35",
+                      }}
+                      onClick={() => cambiarDisponibilidadProducto(p)}
+                    >
+                      {p.disponible ? "MARCAR NO DISPONIBLE" : "MARCAR DISPONIBLE"}
+                    </button>
+                  </div>
+                ))}
+              <h3>Disponibilidad automática según inventario — Platos</h3>
+              {productos
+                .filter((p) => p.categoria === "Platos")
+                .map((p) => (
+                  <div key={p.id} style={estilos.fila}>
+                    <div style={{ flex: 1 }}>
+                      <strong>{p.nombre}</strong>
+                      <div>${Number(p.precio).toFixed(2)}</div>
+                      <small>{p.categoria}</small>
+                      <p style={{ fontSize: "12px", marginBottom: 0 }}>
+                        Automática según existencias del inventario
+                      </p>
+                    </div>
+                  </div>
+                ))}
+            </>
+          )}
 
-          <h3>Disponibilidad manual — Porciones y Bebidas</h3>
-          {productos
-            .filter((p) => p.categoria === "Porciones" || p.categoria === "Bebidas")
-            .map((p) => (
-              <div key={p.id} style={estilos.fila}>
-                <div style={{ flex: 1 }}>
-                  <strong>{p.nombre}</strong>
-                  <div>${Number(p.precio).toFixed(2)}</div>
-                  <small>{p.categoria}</small>
-                  <p style={{ fontSize: "12px", marginBottom: 0 }}>
-                    {p.disponible ? "DISPONIBLE" : "NO DISPONIBLE"}
-                  </p>
+          {seccionAdmin === "inventario" && (
+            <>
+              <h2>Inventario</h2>
+              {cargandoInventario && <p>Cargando inventario...</p>}
+              {inventario.map((item) => (
+                <div key={item.id} style={estilos.tarjeta}>
+                  <strong>{item.producto}</strong>
+                  <p>Existencias: {item.cantidad} unidades</p>
+                  {["chuleta", "gallina", "tilapia", "costilla", "carne", "panceta"].includes(String(item.producto).trim().toLowerCase()) && item.cantidad <= item.alerta_en && (
+                    <p style={{ color: "red", fontWeight: "bold" }}>⚠️ STOCK BAJO</p>
+                  )}
+                  <button style={estilos.boton} onClick={() => cambiarCantidadInventario(item)}>
+                    ACTUALIZAR EXISTENCIAS
+                  </button>
                 </div>
-                <button
-                  style={{
-                    ...estilos.boton,
-                    background: p.disponible ? "#8b2525" : "#174d35",
-                  }}
-                  onClick={() => cambiarDisponibilidadProducto(p)}
-                >
-                  {p.disponible ? "MARCAR NO DISPONIBLE" : "MARCAR DISPONIBLE"}
-                </button>
+              ))}
+            </>
+          )}
+
+          {seccionAdmin === "ventas" && (
+            <>
+              <h2>Resumen de ventas</h2>
+              <div style={estilos.tarjeta}>
+                <h3>Ventas de hoy</h3>
+                <p>Efectivo: ${efectivoHoy.toFixed(2)}</p>
+                <p>Transferencias: ${transferenciaHoy.toFixed(2)}</p>
+                <h2>${ventasHoy.toFixed(2)}</h2>
+                <p>{pedidosHoy.length} pedidos</p>
               </div>
-            ))}
-
-          <h3>Disponibilidad automática según inventario — Platos</h3>
-          {productos
-            .filter((p) => p.categoria === "Platos")
-            .map((p) => (
-              <div key={p.id} style={estilos.fila}>
-                <div style={{ flex: 1 }}>
-                  <strong>{p.nombre}</strong>
-                  <div>${Number(p.precio).toFixed(2)}</div>
-                  <small>{p.categoria}</small>
-                  <p style={{ fontSize: "12px", marginBottom: 0 }}>
-                    Automática según existencias del inventario
-                  </p>
-                </div>
+              <div style={estilos.tarjeta}>
+                <h3>Ventas de esta semana</h3>
+                <p>Efectivo: ${efectivoSemana.toFixed(2)}</p>
+                <p>Transferencias: ${transferenciaSemana.toFixed(2)}</p>
+                <h2>${ventasSemana.toFixed(2)}</h2>
+                <p>{pedidosSemana.length} pedidos</p>
               </div>
-            ))}
-            <h2>Inventario</h2>
+            </>
+          )}
 
-{cargandoInventario && <p>Cargando inventario...</p>}
-
-{inventario.map((item) => (
-  <div key={item.id} style={estilos.tarjeta}>
-    <strong>{item.producto}</strong>
-    <p>
-      Existencias: {item.cantidad} unidades
-    </p>
-
-    {["chuleta", "gallina", "tilapia", "costilla", "carne", "panceta"].includes(String(item.producto).trim().toLowerCase()) && item.cantidad <= item.alerta_en && (
-      <p style={{ color: "red", fontWeight: "bold" }}>
-        ⚠️ STOCK BAJO
-      </p>
-    )}
-
-    <button
-      style={estilos.boton}
-      onClick={() => cambiarCantidadInventario(item)}
-    >
-      ACTUALIZAR EXISTENCIAS
-    </button>
-  </div>
-))}
-<h2>Resumen de ventas</h2>
-
-<div style={estilos.tarjeta}>
-  <h3>Ventas de hoy</h3>
-  <p>Efectivo: ${efectivoHoy.toFixed(2)}</p>
-<p>Transferencias: ${transferenciaHoy.toFixed(2)}</p>
-  <h2>${ventasHoy.toFixed(2)}</h2>
-  <p>{pedidosHoy.length} pedidos</p>
-</div>
-
-<div style={estilos.tarjeta}>
-  <h3>Ventas de esta semana</h3>
-  <p>Efectivo: ${efectivoSemana.toFixed(2)}</p>
-<p>Transferencias: ${transferenciaSemana.toFixed(2)}</p>
-  <h2>${ventasSemana.toFixed(2)}</h2>
-  <p>{pedidosSemana.length} pedidos</p>
-</div>
+          {seccionAdmin === "pedidos" && (
+            <>
           <h2>Pedidos recibidos</h2>
 
           <p>Pedidos, inventario y disponibilidad se actualizan automáticamente cada 5 segundos.</p>
@@ -712,6 +715,23 @@ const transferenciaSemana = pedidosSemana
               </div>
             );
           })}
+            </>
+          )}
+
+          <nav aria-label="Navegación de administración" style={estilos.navegacionInferior}>
+            {[
+              ["pedidos", "📋", "Pedidos"],
+              ["productos", "🍽️", "Productos"],
+              ["inventario", "📦", "Inventario"],
+              ["ventas", "📊", "Ventas"],
+            ].map(([id, icono, titulo]) => (
+              <button key={id} onClick={() => setSeccionAdmin(id)} style={{ ...estilos.botonNavegacion, background: seccionAdmin === id ? "#174d35" : "#fff", color: seccionAdmin === id ? "#fff" : "#174d35" }}>
+                <span style={{ fontSize: "19px" }}>{icono}</span>
+                <span>{titulo}</span>
+              </button>
+            ))}
+          </nav>
+
         </div>
       </main>
     );
@@ -968,6 +988,34 @@ const estilos = {
     maxWidth: "650px",
     margin: "auto",
     padding: "16px",
+  },
+  navegacionInferior: {
+    position: "fixed",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    zIndex: 100,
+    display: "flex",
+    justifyContent: "space-around",
+    gap: "4px",
+    padding: "8px 6px calc(8px + env(safe-area-inset-bottom))",
+    background: "#fffaf0",
+    borderTop: "1px solid #d5d0c5",
+    boxShadow: "0 -3px 12px rgba(0,0,0,0.10)",
+  },
+  botonNavegacion: {
+    flex: 1,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "3px",
+    border: "none",
+    borderRadius: "8px",
+    padding: "7px 2px",
+    fontSize: "11px",
+    fontWeight: "bold",
+    cursor: "pointer",
   },
   fila: {
     display: "flex",
