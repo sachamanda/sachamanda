@@ -56,24 +56,42 @@ const [guardandoPassword, setGuardandoPassword] = useState(false);
     });
 
     async function recuperarSesion() {
-      const code = new URLSearchParams(window.location.search).get("code");
+      const params = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const code = params.get("code");
+      const tokenHash = params.get("token_hash");
+      const type = params.get("type");
+      let data = null;
+      let error = null;
+
       if (code) {
-        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-        if (!activo) return;
+        ({ data, error } = await supabase.auth.exchangeCodeForSession(code));
+      } else if (tokenHash && (type === "recovery" || type === "invite" || type === "signup" || type === "email")) {
+        ({ data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type }));
+      } else if (hashParams.get("access_token") && hashParams.get("refresh_token")) {
+        ({ data, error } = await supabase.auth.setSession({
+          access_token: hashParams.get("access_token"),
+          refresh_token: hashParams.get("refresh_token"),
+        }));
+      }
+
+      if (!activo) return;
+      if (code || tokenHash || hashParams.get("access_token")) {
         if (error) {
-          setMensaje("El enlace de recuperación no se pudo validar: " + error.message + ". Solicita un enlace nuevo.");
+          setMensaje("El enlace no se pudo validar: " + error.message + ". Habrá que solicitar uno nuevo.");
           setMostrarAdmin(true);
           return;
         }
-        setUsuario(data.session?.user ?? null);
+        setUsuario(data?.session?.user ?? null);
         setRecuperacionPassword(true);
         setMostrarAdmin(true);
         setMensaje("Enlace validado. Crea ahora la contraseña del camarero.");
         window.history.replaceState({}, document.title, window.location.pathname);
         return;
       }
-      const { data } = await supabase.auth.getSession();
-      if (activo) setUsuario(data.session?.user ?? null);
+
+      const { data: sesion } = await supabase.auth.getSession();
+      if (activo) setUsuario(sesion.session?.user ?? null);
     }
 
     recuperarSesion();
