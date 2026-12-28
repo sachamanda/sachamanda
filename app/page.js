@@ -137,6 +137,58 @@ useEffect(() => {
     cargarPedidos();
   }, [esAdmin]);
 
+  useEffect(() => {
+    if (!esAdmin) return;
+
+    let activo = true;
+
+    async function actualizarPanel() {
+      const [respuestaInventario, respuestaPedidos, respuestaProductos] =
+        await Promise.all([
+          supabase.from("inventario").select("*").order("id"),
+          supabase.from("pedidos").select("*").order("creado_en", { ascending: false }),
+          supabase.from("productos").select("*").order("id"),
+        ]);
+
+      if (!activo) return;
+
+      if (!respuestaInventario.error) {
+        setInventario(respuestaInventario.data || []);
+      }
+
+      if (!respuestaProductos.error) {
+        setProductos(respuestaProductos.data || []);
+      }
+
+      if (!respuestaPedidos.error) {
+        const lista = respuestaPedidos.data || [];
+        setPedidos(lista);
+
+        if (lista.length > 0) {
+          const ids = lista.map((p) => p.id);
+          const { data: lineas, error } = await supabase
+            .from("detalle_pedidos")
+            .select("*")
+            .in("pedido_id", ids);
+
+          if (activo && !error) {
+            setDetalles(lineas || []);
+          }
+        } else if (activo) {
+          setDetalles([]);
+        }
+      }
+    }
+
+    actualizarPanel();
+    const intervalo = setInterval(actualizarPanel, 5000);
+
+    return () => {
+      activo = false;
+      clearInterval(intervalo);
+    };
+  }, [esAdmin]);
+
   function agregar(producto) {
     setCarrito((actual) => {
       const existe = actual.find((p) => p.id === producto.id);
@@ -424,12 +476,7 @@ const transferenciaSemana = pedidosSemana
 </div>
           <h2>Pedidos recibidos</h2>
 
-          <button
-            style={estilos.boton}
-            onClick={() => window.location.reload()}
-          >
-            ACTUALIZAR PEDIDOS
-          </button>
+          <p>Pedidos, inventario y disponibilidad se actualizan automáticamente cada 5 segundos.</p>
 
           {cargandoAdmin && <p>Cargando pedidos...</p>}
 
