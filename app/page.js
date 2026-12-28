@@ -714,6 +714,7 @@ const transferenciaSemana = pedidosSemana
   if (mostrarAdmin && esAdmin) {
     return (
       <main style={estilos.fondo}>
+        <style>{`@keyframes parpadeoMesa { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }`}</style>
         <header style={estilos.cabecera}>
           <h1>SACHAMANDA</h1>
           <p>Panel de administración</p>
