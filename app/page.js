@@ -17,6 +17,7 @@ export default function Home() {
   const [carrito, setCarrito] = useState([]);
   const [cantidadesCarta, setCantidadesCarta] = useState({});
   const [mesaSeleccionadaCamarero, setMesaSeleccionadaCamarero] = useState(null);
+  const [mesaSeleccionadaAdmin, setMesaSeleccionadaAdmin] = useState(null);
   const [consumoMesa, setConsumoMesa] = useState([]);
   const [categoria, setCategoria] = useState("Platos");
   const [mesa, setMesa] = useState("");
@@ -738,22 +739,52 @@ const transferenciaSemana = pedidosSemana
           {seccionAdmin === "mesas" && (
             <>
               <h2>Control de mesas</h2>
-              <p>Activa las mesas disponibles. Cuando un cliente reserva una mesa, queda bloqueada para los demás. Puedes liberarla manualmente si hace falta.</p>
-              {mesas.map((m) => {
-                const totalCuenta = pedidos.filter((p) => p.cuenta_id && p.cuenta_id === m.cuenta_id).reduce((s, p) => s + Number(p.total || 0), 0);
-                const solicitaPago = m.cuenta_id && pedidos.some((p) => p.cuenta_id === m.cuenta_id && p.solicitud_pago && !p.pagado);
+              <p>Las mesas parpadean cuando llega un pedido nuevo o cuando el cliente solicita pagar.</p>
+              <div style={estilos.rejillaMesas}>
+                {Array.from({ length: 15 }, (_, index) => {
+                  const numero = index + 1;
+                  const m = mesas.find((item) => Number(item.numero_mesa) === numero);
+                  const cuenta = m?.cuenta_id ? cuentasAbiertas.find((p) => p.cuenta_id === m.cuenta_id) : null;
+                  const pedidoNuevo = Boolean(cuenta && cuenta.aceptado === false);
+                  const solicitaPago = Boolean(cuenta && cuenta.solicitud_pago);
+                  const alerta = pedidoNuevo || solicitaPago;
+                  return (
+                    <button key={numero} type="button" onClick={() => setMesaSeleccionadaAdmin(numero)}
+                      style={{ ...estilos.iconoMesa, background: alerta ? "#fff0d6" : cuenta ? "#e5f1e7" : "#f1f1f1", borderColor: alerta ? "#c47a00" : cuenta ? "#174d35" : "#aaa", outline: mesaSeleccionadaAdmin === numero ? "3px solid #c47a00" : "none", animation: alerta ? "parpadeoMesa 1s infinite" : "none" }}>
+                      <span style={{ fontSize: "27px" }}>🪑</span>
+                      <strong>Mesa {numero}</strong>
+                      <small>{solicitaPago ? "SOLICITA PAGO" : pedidoNuevo ? "PEDIDO NUEVO" : cuenta ? "OCUPADA" : m?.habilitada ? "DISPONIBLE" : "CERRADA"}</small>
+                    </button>
+                  );
+                })}
+              </div>
+              {mesaSeleccionadaAdmin && (() => {
+                const m = mesas.find((item) => Number(item.numero_mesa) === Number(mesaSeleccionadaAdmin));
+                if (!m) return <p>Cargando información de la mesa...</p>;
+                const cuenta = m.cuenta_id ? cuentasAbiertas.find((p) => p.cuenta_id === m.cuenta_id) : null;
+                const totalCuenta = cuenta?.total || 0;
+                const solicitaPago = Boolean(cuenta?.solicitud_pago);
                 return (
-                  <div key={m.numero_mesa} style={estilos.tarjeta}>
-                    <h3>Mesa {m.numero_mesa}</h3>
+                  <section style={estilos.tarjeta}>
+                    <button style={estilos.botonSecundario} onClick={() => setMesaSeleccionadaAdmin(null)}>← VOLVER A LAS MESAS</button>
+                    <h2>Mesa {m.numero_mesa}</h2>
                     <p>Estado: {String(m.estado || "cerrada").replace("_", " ").toUpperCase()}</p>
                     <p>{m.habilitada ? "HABILITADA PARA CLIENTES" : "NO HABILITADA"}</p>
-                    {m.cuenta_id && <p>Cuenta acumulada: ${totalCuenta.toFixed(2)}</p>}
-                    {solicitaPago && <button style={estilos.boton} onClick={() => confirmarPagoMesa(m)}>CONFIRMAR PAGO Y CERRAR MESA</button>}
-                    {m.cuenta_id && <button style={{ ...estilos.boton, background: "#8b2525", marginTop: "8px" }} onClick={() => liberarMesa(m)}>LIBERAR MESA Y CANCELAR CUENTA</button>}
-                    {!m.cuenta_id && <button style={estilos.boton} onClick={() => cambiarHabilitacionMesa(m)}>{m.habilitada ? "DESACTIVAR MESA" : "ACTIVAR MESA"}</button>}
-                  </div>
+                    {cuenta ? (
+                      <>
+                        <h3>Cuenta #{cuenta.id}</h3>
+                        {cuenta.lineas.map((d, index) => <p key={d.id || index}>{d.nombre_producto} × {d.cantidad} — ${Number(d.subtotal || 0).toFixed(2)}</p>)}
+                        <strong>Total de la cuenta: ${Number(totalCuenta).toFixed(2)}</strong>
+                        {cuenta.aceptado === false && <button style={{ ...estilos.botonFinal, marginTop: "10px" }} onClick={() => aceptarPedido(cuenta)}>ACEPTAR PEDIDO</button>}
+                        {solicitaPago && <button style={{ ...estilos.botonFinal, background: "#9a5b00" }} onClick={() => confirmarPagoMesa(m)}>CONFIRMAR PAGO Y CERRAR MESA</button>}
+                        <button style={{ ...estilos.boton, background: "#8b2525", marginTop: "8px" }} onClick={() => liberarMesa(m)}>LIBERAR MESA Y CANCELAR CUENTA</button>
+                      </>
+                    ) : (
+                      <button style={estilos.boton} onClick={() => cambiarHabilitacionMesa(m)}>{m.habilitada ? "DESACTIVAR MESA" : "ACTIVAR MESA"}</button>
+                    )}
+                  </section>
                 );
-              })}
+              })()}
             </>
           )}
           {seccionAdmin === "productos" && (
