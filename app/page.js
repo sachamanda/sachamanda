@@ -26,11 +26,14 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [pedidos, setPedidos] = useState([]);
   const [detalles, setDetalles] = useState([]);
+  const [mesas, setMesas] = useState([]);
   const [cargandoAdmin, setCargandoAdmin] = useState(false);
   const [estadoSincronizacion, setEstadoSincronizacion] = useState("Esperando actualización...");
 const [inventario, setInventario] = useState([]);
 const [cargandoInventario, setCargandoInventario] = useState(false);
   const esAdmin = usuario?.app_metadata?.role === "admin";
+  const esCamarero = usuario?.app_metadata?.role === "camarero";
+  const esPersonal = esAdmin || esCamarero;
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -93,101 +96,72 @@ useEffect(() => {
   cargarInventario();
 }, [esAdmin]);
   useEffect(() => {
-    if (!esAdmin) {
+    if (!esPersonal) {
       setPedidos([]);
       setDetalles([]);
+      setMesas([]);
       return;
     }
-
     async function cargarPedidos() {
       setCargandoAdmin(true);
-
-      const { data: lista, error } = await supabase
-        .from("pedidos")
-        .select("*")
-        .order("creado_en", { ascending: false });
-
+      const { data: lista, error } = await supabase.from("pedidos").select("*").order("creado_en", { ascending: false });
       if (error) {
         setMensaje("Error al cargar pedidos: " + error.message);
         setCargandoAdmin(false);
         return;
       }
-
+      const { data: mesasLista, error: errorMesas } = await supabase.from("mesas_control").select("*").order("numero_mesa");
+      if (errorMesas) setMensaje("Error al cargar mesas: " + errorMesas.message);
+      else setMesas(mesasLista || []);
       setPedidos(lista || []);
-
       if (lista && lista.length > 0) {
         const ids = lista.map((p) => p.id);
-
-        const { data: lineas, error: errorDetalles } = await supabase
-          .from("detalle_pedidos")
-          .select("*")
-          .in("pedido_id", ids);
-
-        if (errorDetalles) {
-          setMensaje("Error al cargar detalles: " + errorDetalles.message);
-        } else {
-          setDetalles(lineas || []);
-        }
-      } else {
-        setDetalles([]);
-      }
-
+        const { data: lineas, error: errorDetalles } = await supabase.from("detalle_pedidos").select("*").in("pedido_id", ids);
+        if (errorDetalles) setMensaje("Error al cargar detalles: " + errorDetalles.message);
+        else setDetalles(lineas || []);
+      } else setDetalles([]);
       setCargandoAdmin(false);
     }
-
     cargarPedidos();
-  }, [esAdmin]);
+  }, [esPersonal]);
 
   useEffect(() => {
-    if (!esAdmin) {
-      setEstadoSincronizacion("Sin sesión de administrador");
+    if (!esPersonal) {
+      setEstadoSincronizacion("Sin sesión de personal");
       return;
     }
-
     let activo = true;
     let temporizador;
     let actualizando = false;
-
     async function actualizarPanel() {
       if (!activo || actualizando || document.visibilityState === "hidden") return;
       actualizando = true;
-
       try {
-        const [respuestaInventario, respuestaPedidos, respuestaProductos] =
-          await Promise.all([
-            supabase.from("inventario").select("*").order("id"),
-            supabase.from("pedidos").select("*").order("creado_en", { ascending: false }),
-            supabase.from("productos").select("*").order("id"),
-          ]);
-
+        const consultas = await Promise.all([
+          supabase.from("pedidos").select("*").order("creado_en", { ascending: false }),
+          supabase.from("mesas_control").select("*").order("numero_mesa"),
+          esAdmin ? supabase.from("inventario").select("*").order("id") : Promise.resolve({ data: [], error: null }),
+          esAdmin ? supabase.from("productos").select("*").order("id") : Promise.resolve({ data: [], error: null }),
+        ]);
         if (!activo) return;
-
-        const errores = [
-          respuestaInventario.error,
-          respuestaPedidos.error,
-          respuestaProductos.error,
-        ].filter(Boolean);
-
+        const [respuestaPedidos, respuestaMesas, respuestaInventario, respuestaProductos] = consultas;
+        const errores = [respuestaPedidos.error, respuestaMesas.error, respuestaInventario.error, respuestaProductos.error].filter(Boolean);
         if (errores.length) {
           setEstadoSincronizacion("Error al actualizar: " + errores.map((e) => e.message).join(" | "));
         } else {
-          setInventario(respuestaInventario.data || []);
-          setProductos(respuestaProductos.data || []);
-
           const lista = respuestaPedidos.data || [];
           setPedidos(lista);
-
+          setMesas(respuestaMesas.data || []);
+          if (esAdmin) {
+            setInventario(respuestaInventario.data || []);
+            setProductos(respuestaProductos.data || []);
+          }
           if (lista.length > 0) {
             const ids = lista.map((p) => p.id);
-            const { data: lineas, error: errorDetalles } = await supabase
-              .from("detalle_pedidos")
-              .select("*")
-              .in("pedido_id", ids);
-
+            const { data: lineas, error: errorDetalles } = await supabase.from("detalle_pedidos").select("*").in("pedido_id", ids);
             if (!activo) return;
-            if (errorDetalles) {
-              setEstadoSincronizacion("Error al actualizar detalles: " + errorDetalles.message);
-            } else {
+            if (errorDetalles) setEstadoSincronizacion("Error al actualizar detalles: " + errorDetalles.message);
+            else {
               setDetalles(lineas || []);
               setEstadoSincronizacion("Actualizado automáticamente: " + new Date().toLocaleTimeString());
             }
@@ -197,33 +171,28 @@ useEffect(() => {
           }
         }
       } catch (error) {
-        if (activo) {
-          setEstadoSincronizacion("Error de conexión: " + (error?.message || "No se pudo actualizar"));
-        }
+        if (activo) setEstadoSincronizacion("Error de conexión: " + (error?.message || "No se pudo actualizar"));
       } finally {
         actualizando = false;
         if (activo) temporizador = setTimeout(actualizarPanel, 5000);
       }
     }
-
     function actualizarAlVolver() {
       if (document.visibilityState === "visible") {
         clearTimeout(temporizador);
         actualizarPanel();
       }
     }
-
     actualizarPanel();
     document.addEventListener("visibilitychange", actualizarAlVolver);
     window.addEventListener("focus", actualizarAlVolver);
-
     return () => {
       activo = false;
       clearTimeout(temporizador);
       document.removeEventListener("visibilitychange", actualizarAlVolver);
       window.removeEventListener("focus", actualizarAlVolver);
     };
-  }, [esAdmin]);
+  }, [esPersonal, esAdmin]);
 
   function agregar(producto) {
     setCarrito((actual) => {
@@ -313,22 +282,22 @@ useEffect(() => {
       return;
     }
 
-    if (data.user?.app_metadata?.role !== "admin") {
+    const rol = data.user?.app_metadata?.role;
+    if (rol !== "admin" && rol !== "camarero") {
       await supabase.auth.signOut();
-      setMensaje("Este usuario no tiene permisos de administrador.");
+      setMensaje("Esta cuenta no tiene permisos de personal.");
       return;
     }
-
     setPassword("");
     setMostrarAdmin(true);
-    setMensaje("Sesión de administrador iniciada.");
+    setMensaje(rol === "admin" ? "Sesión de administrador iniciada." : "Sesión de camarero iniciada.");
   }
 
   async function cerrarSesion() {
   await supabase.auth.signOut();
   setMostrarAdmin(false);
   setPassword("");
-  setMensaje("Sesión de administrador cerrada.");
+  setMensaje("Sesión cerrada.");
 }
 
 async function cambiarDisponibilidadProducto(producto) {
@@ -612,6 +581,54 @@ const transferenciaSemana = pedidosSemana
     );
   }
 
+  if (mostrarAdmin && esCamarero) {
+    return (
+      <main style={estilos.fondo}>
+        <header style={estilos.cabecera}>
+          <h1>SACHAMANDA</h1>
+          <p>Panel de camarero</p>
+        </header>
+        <div style={estilos.contenedor}>
+          <button style={estilos.boton} onClick={cerrarSesion}>CERRAR SESIÓN</button>
+          <h2>Estado de las 15 mesas</h2>
+          <div style={estilos.categorias}>
+            {mesas.map((m) => (
+              <div key={m.numero_mesa} style={{ ...estilos.tarjeta, minWidth: "82px", flex: "1 0 82px", textAlign: "center", margin: "0 0 8px" }}>
+                <strong>Mesa {m.numero_mesa}</strong>
+                <p style={{ marginBottom: 0 }}>{String(m.estado || "cerrada").replace("_", " ").toUpperCase()}</p>
+              </div>
+            ))}
+          </div>
+          <h2>Pedidos</h2>
+          <p>Los pedidos y las mesas se actualizan automáticamente cada 5 segundos.</p>
+          <p role="status" style={{ fontSize: "13px", color: estadoSincronizacion.startsWith("Error") ? "red" : "green" }}>{estadoSincronizacion}</p>
+          {cargandoAdmin && <p>Cargando pedidos...</p>}
+          {pedidos.filter((p) => p.estado !== "cancelado").map((p) => {
+            const lineas = detalles.filter((d) => d.pedido_id === p.id);
+            return (
+              <div key={p.id} style={estilos.tarjeta}>
+                <h3>Pedido #{p.id} — Mesa {p.mesa}</h3>
+                <p>Fecha: {new Date(p.creado_en).toLocaleString("es-ES")}</p>
+                <p>Forma de pago: {p.metodo_pago}</p>
+                {lineas.map((d) => <p key={d.id}>{d.nombre_producto} × {d.cantidad}</p>)}
+                <strong>Total: ${Number(p.total).toFixed(2)}</strong>
+                <p>Estado: {p.estado}</p>
+                {p.solicitud_pago && !p.pagado && <p style={{ color: "#9a5b00", fontWeight: "bold" }}>SOLICITA LA CUENTA — pendiente de confirmación del administrador</p>}
+                {p.pagado && <p style={{ color: "green", fontWeight: "bold" }}>PAGADO</p>}
+                <select style={estilos.selector} value={p.estado} onChange={(e) => cambiarEstado(p, e.target.value)}>
+                  <option value="recibido">Recibido</option>
+                  <option value="preparando">Preparando</option>
+                  <option value="servido">Servido</option>
+                </select>
+              </div>
+            );
+          })}
+          {!cargandoAdmin && pedidos.filter((p) => p.estado !== "cancelado").length === 0 && <p>No hay pedidos activos.</p>}
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main style={estilos.fondo}>
       <header style={estilos.cabecera}>
@@ -627,12 +644,14 @@ const transferenciaSemana = pedidosSemana
             setMensaje("");
           }}
         >
-          ADMINISTRACIÓN
+          ACCESO PERSONAL
         </button>
 
         {mostrarAdmin ? (
           <section style={estilos.tarjeta}>
-            <h2>Acceso de administrador</h2>
+            <h2>Acceso de personal</h2>
+            <p>Administrador: jjenterprise0125@gmail.com</p>
+            <p>Camarero: jjenterprise0125+camarero@gmail.com</p>
 
             <form onSubmit={iniciarSesion}>
               <label>Correo electrónico</label>
