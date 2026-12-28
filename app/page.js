@@ -854,6 +854,7 @@ const transferenciaSemana = pedidosSemana
                   </p>
                 ))}
                 <strong>Total de la cuenta: ${Number(p.total).toFixed(2)}</strong>
+                {p.aceptado === false && <button style={{ ...estilos.botonFinal, marginTop: "10px" }} onClick={() => aceptarPedido(p)}>ACEPTAR PEDIDO</button>}
                 <p>Estado: {p.estado}</p>
                 <select
                   style={estilos.selector}
@@ -899,6 +900,7 @@ const transferenciaSemana = pedidosSemana
       : null;
     return (
       <main style={estilos.fondo}>
+        <style>{`@keyframes parpadeoMesa { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }`}</style>
         <header style={estilos.cabecera}>
           <h1>SACHAMANDA</h1>
           <p>Panel de camarero</p>
