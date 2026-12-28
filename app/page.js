@@ -16,7 +16,8 @@ export default function Home() {
   const [productos, setProductos] = useState([]);
   const [carrito, setCarrito] = useState([]);
   const [categoria, setCategoria] = useState("Platos");
-  const [mesa, setMesa] = useState("1");
+  const [mesa, setMesa] = useState("");
+  const [mesasPublicas, setMesasPublicas] = useState([]);
   const [pago, setPago] = useState("Efectivo");
   const [mensaje, setMensaje] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -103,6 +104,18 @@ const [guardandoPassword, setGuardandoPassword] = useState(false);
     };
   }, []);
 
+  useEffect(() => {
+    async function cargarMesasPublicas() {
+      const { data, error } = await supabase.from("mesas_control").select("numero_mesa, habilitada, estado").eq("habilitada", true).order("numero_mesa");
+      if (error) { setMensaje("No se pudieron cargar las mesas: " + error.message); return; }
+      setMesasPublicas(data || []);
+      if (data && data.length && !data.some((m) => String(m.numero_mesa) === String(mesa))) setMesa(String(data[0].numero_mesa));
+      if (!data || !data.length) setMesa("");
+    }
+    cargarMesasPublicas();
+    const timer = setInterval(cargarMesasPublicas, 5000);
+    return () => clearInterval(timer);
+  }, [mesa]);
   useEffect(() => {
     async function cargarProductos() {
       let consulta = supabase
