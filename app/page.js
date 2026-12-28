@@ -1173,7 +1173,7 @@ const transferenciaSemana = pedidosSemana
   );
 }
 
-const estilos = {\n  "@keyframes parpadeoMesa": { from: { opacity: 1 }, to: { opacity: 0.35 } },
+const estilos = {
   fondo: {
     minHeight: "100vh",
     background: "#fffaf0",
