@@ -620,6 +620,26 @@ const transferenciaSemana = pedidosSemana
             ACTUALIZAR PANEL
           </button>
 
+          {seccionAdmin === "mesas" && (
+            <>
+              <h2>Control de mesas</h2>
+              <p>Activa las mesas que los clientes pueden elegir. Las mesas con una cuenta abierta no se pueden desactivar.</p>
+              {mesas.map((m) => {
+                const totalCuenta = pedidos.filter((p) => p.cuenta_id && p.cuenta_id === m.cuenta_id).reduce((s, p) => s + Number(p.total || 0), 0);
+                const solicitaPago = m.cuenta_id && pedidos.some((p) => p.cuenta_id === m.cuenta_id && p.solicitud_pago && !p.pagado);
+                return (
+                  <div key={m.numero_mesa} style={estilos.tarjeta}>
+                    <h3>Mesa {m.numero_mesa}</h3>
+                    <p>Estado: {String(m.estado || "cerrada").replace("_", " ").toUpperCase()}</p>
+                    <p>{m.habilitada ? "HABILITADA PARA CLIENTES" : "NO HABILITADA"}</p>
+                    {m.cuenta_id && <p>Cuenta acumulada: ${totalCuenta.toFixed(2)}</p>}
+                    {solicitaPago && <button style={estilos.boton} onClick={() => confirmarPagoMesa(m)}>CONFIRMAR PAGO Y CERRAR MESA</button>}
+                    <button style={estilos.boton} onClick={() => cambiarHabilitacionMesa(m)}>{m.habilitada ? "DESACTIVAR MESA" : "ACTIVAR MESA"}</button>
+                  </div>
+                );
+              })}
+            </>
+          )}
           {seccionAdmin === "productos" && (
             <>
               <h2>Productos</h2>
@@ -759,6 +779,7 @@ const transferenciaSemana = pedidosSemana
               ["productos", "🍽️", "Productos"],
               ["inventario", "📦", "Inventario"],
               ["ventas", "📊", "Ventas"],
+              ["mesas", "🪑", "Mesas"],
             ].map(([id, icono, titulo]) => (
               <button key={id} onClick={() => setSeccionAdmin(id)} style={{ ...estilos.botonNavegacion, background: seccionAdmin === id ? "#174d35" : "#fff", color: seccionAdmin === id ? "#fff" : "#174d35" }}>
                 <span style={{ fontSize: "19px" }}>{icono}</span>
@@ -904,19 +925,13 @@ const transferenciaSemana = pedidosSemana
         ) : (
           <>
             <h2>Selecciona tu mesa</h2>
-
-            <select
-              style={estilos.selector}
-              value={mesa}
-              onChange={(e) => setMesa(e.target.value)}
-            >
-              {Array.from({ length: 15 }, (_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  Mesa {i + 1}
-                </option>
-              ))}
-            </select>
-
+            {mesasPublicas.length > 0 ? (
+              <select style={estilos.selector} value={mesa} onChange={(e) => setMesa(e.target.value)}>
+                {mesasPublicas.map((m) => <option key={m.numero_mesa} value={m.numero_mesa}>Mesa {m.numero_mesa}</option>)}
+              </select>
+            ) : (
+              <p style={estilos.tarjeta}>En este momento no hay mesas habilitadas. El personal debe activar una mesa para que puedas realizar tu pedido.</p>
+            )}
             <h2>Nuestra carta</h2>
 
             <div style={estilos.categorias}>
@@ -993,9 +1008,13 @@ const transferenciaSemana = pedidosSemana
             <button
               style={estilos.botonFinal}
               onClick={guardarVenta}
-              disabled={guardando || carrito.length === 0}
+              disabled={guardando || carrito.length === 0 || !mesa || mesasPublicas.length === 0}
             >
-              {guardando ? "GUARDANDO..." : "FINALIZAR PEDIDO"}
+              {guardando ? "GUARDANDO..." : "REALIZAR PEDIDO"}
+            </button>
+
+            <button style={{ ...estilos.botonFinal, background: "#9a5b00", marginTop: "10px" }} onClick={solicitarPago} disabled={!mesa}>
+              SOLICITAR PAGO
             </button>
           </>
         )}
