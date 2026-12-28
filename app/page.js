@@ -355,7 +355,7 @@ useEffect(() => {
 
 async function enviarEnlaceCrearPasswordCamarero() {
   setMensaje("Enviando enlace para crear la contraseña...");
-  const { error } = await supabase.auth.resetPasswordForEmail("jjenterprise0125+camarero@gmail.com");
+  const { error } = await supabase.auth.resetPasswordForEmail("jjenterprise0125+camarero@gmail.com", { redirectTo: "https://sachamanda-omega.vercel.app/" });
   if (error) setMensaje("No se pudo enviar el enlace: " + error.message);
   else setMensaje("Enlace enviado. Abre el nuevo correo y pulsa el enlace para crear la contraseña del camarero.");
 }
