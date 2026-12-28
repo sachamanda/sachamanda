@@ -313,11 +313,15 @@ useEffect(() => {
     });
   }
 
-  function cambiarCantidadCarta(id, cambio) {
-    setCantidadesCarta((actual) => ({
-      ...actual,
-      [id]: Math.max(0, (actual[id] ?? 0) + cambio),
-    }));
+  function cambiarCantidadCarta(producto, cambio) {
+    const nuevaCantidad = Math.max(0, (cantidadesCarta[producto.id] ?? 0) + cambio);
+    setCantidadesCarta((actual) => ({ ...actual, [producto.id]: nuevaCantidad }));
+    setCarrito((actual) => {
+      const existe = actual.some((p) => p.id === producto.id);
+      if (nuevaCantidad === 0) return actual.filter((p) => p.id !== producto.id);
+      if (existe) return actual.map((p) => p.id === producto.id ? { ...p, cantidad: nuevaCantidad } : p);
+      return [...actual, { ...producto, cantidad: nuevaCantidad }];
+    });
   }
 
   function cambiarCantidad(id, cambio) {
@@ -1088,10 +1092,9 @@ const transferenciaSemana = pedidosSemana
                     <small>En tu nuevo pedido: {carrito.find((item) => item.id === p.id)?.cantidad || 0}</small>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                    <button type="button" aria-label={"Restar cantidad de " + p.nombre} style={estilos.botonCantidad} onClick={() => cambiarCantidadCarta(p.id, -1)}>−</button>
+                    <button type="button" aria-label={"Restar cantidad de " + p.nombre} style={estilos.botonCantidad} onClick={() => cambiarCantidadCarta(p, -1)}>−</button>
                     <strong style={{ minWidth: "20px", textAlign: "center" }}>{cantidadesCarta[p.id] ?? 0}</strong>
-                    <button type="button" aria-label={"Sumar cantidad de " + p.nombre} style={estilos.botonCantidad} onClick={() => cambiarCantidadCarta(p.id, 1)}>+</button>
-                    <button style={estilos.boton} onClick={() => agregar(p, cantidadesCarta[p.id] ?? 0)} disabled={(cantidadesCarta[p.id] ?? 0) === 0}>AÑADIR</button>
+                    <button type="button" aria-label={"Sumar cantidad de " + p.nombre} style={estilos.botonCantidad} onClick={() => cambiarCantidadCarta(p, 1)}>+</button>
                   </div>
                 </div>
               ))}
