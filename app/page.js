@@ -15,6 +15,7 @@ const categorias = ["Platos", "Porciones", "Bebidas"];
 export default function Home() {
   const [productos, setProductos] = useState([]);
   const [carrito, setCarrito] = useState([]);
+  const [consumoMesa, setConsumoMesa] = useState([]);
   const [categoria, setCategoria] = useState("Platos");
   const [mesa, setMesa] = useState("");
   const [mesasPublicas, setMesasPublicas] = useState([]);
@@ -116,6 +117,23 @@ const [guardandoPassword, setGuardandoPassword] = useState(false);
     const timer = setInterval(cargarMesasPublicas, 5000);
     return () => clearInterval(timer);
   }, [mesa]);
+  useEffect(() => {
+    let activo = true;
+    async function cargarConsumo() {
+      if (!mesa) { setConsumoMesa([]); return; }
+      const { data, error } = await supabase.rpc("consultar_consumo_mesa", { p_mesa: Number(mesa) });
+      if (!activo) return;
+      if (error) {
+        setMensaje("No se pudo consultar la cuenta de la mesa: " + error.message);
+        return;
+      }
+      setConsumoMesa(data || []);
+    }
+    cargarConsumo();
+    const timer = setInterval(cargarConsumo, 5000);
+    return () => { activo = false; clearInterval(timer); };
+  }, [mesa]);
+
   useEffect(() => {
     async function cargarProductos() {
       let consulta = supabase
@@ -319,7 +337,13 @@ useEffect(() => {
   if (error) {
     setMensaje("No se pudo guardar el pedido: " + error.message);
   } else {
+    // Se vacía solo el nuevo carrito; el consumo acumulado se consulta por separado.
     setCarrito([]);
+    const { data: consumoActualizado, error: errorConsumo } = await supabase.rpc(
+      "consultar_consumo_mesa",
+      { p_mesa: Number(mesa) }
+    );
+    if (!errorConsumo) setConsumoMesa(consumoActualizado || []);
 
     const { error: errorAlerta } = await supabase.functions.invoke(
       "alertas-inventario",
@@ -967,7 +991,25 @@ const transferenciaSemana = pedidosSemana
                 </div>
               ))}
 
-            <h2>Tu pedido</h2>
+            <section style={estilos.tarjeta}>
+              <h2>Tu consumo acumulado</h2>
+              {consumoMesa.length > 0 ? (
+                <>
+                  {consumoMesa.map((item, index) => (
+                    <div key={item.nombre_producto + "-" + item.precio_unitario + "-" + index} style={estilos.fila}>
+                      <div><strong>{item.nombre_producto}</strong><p>{item.cantidad} × ${Number(item.precio_unitario).toFixed(2)}</p></div>
+                      <strong>${Number(item.subtotal).toFixed(2)}</strong>
+                    </div>
+                  ))}
+                  <h2>Total de tu cuenta: ${Number(consumoMesa[0].total_cuenta || 0).toFixed(2)}</h2>
+                  <p>Este total incluye todos los pedidos que has realizado en esta mesa.</p>
+                </>
+              ) : (
+                <p>Aún no tienes consumo registrado en esta mesa.</p>
+              )}
+            </section>
+
+            <h2>Añadir al pedido</h2>
 
             {carrito.map((p) => (
               <div key={p.id} style={estilos.fila}>
@@ -1014,7 +1056,7 @@ const transferenciaSemana = pedidosSemana
             </button>
 
             <button style={{ ...estilos.botonFinal, background: "#9a5b00", marginTop: "10px" }} onClick={solicitarPago} disabled={!mesa}>
-              SOLICITAR PAGO
+              PAGAR / SOLICITAR CUENTA
             </button>
           </>
         )}
