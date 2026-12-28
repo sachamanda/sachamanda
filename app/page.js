@@ -138,54 +138,89 @@ useEffect(() => {
   }, [esAdmin]);
 
   useEffect(() => {
-    if (!esAdmin) return;
+    if (!esAdmin) {
+      setEstadoSincronizacion("Sin sesión de administrador");
+      return;
+    }
 
     let activo = true;
+    let temporizador;
+    let actualizando = false;
 
     async function actualizarPanel() {
-      const [respuestaInventario, respuestaPedidos, respuestaProductos] =
-        await Promise.all([
-          supabase.from("inventario").select("*").order("id"),
-          supabase.from("pedidos").select("*").order("creado_en", { ascending: false }),
-          supabase.from("productos").select("*").order("id"),
-        ]);
+      if (!activo || actualizando || document.visibilityState === "hidden") return;
+      actualizando = true;
 
-      if (!activo) return;
+      try {
+        const [respuestaInventario, respuestaPedidos, respuestaProductos] =
+          await Promise.all([
+            supabase.from("inventario").select("*").order("id"),
+            supabase.from("pedidos").select("*").order("creado_en", { ascending: false }),
+            supabase.from("productos").select("*").order("id"),
+          ]);
 
-      if (!respuestaInventario.error) {
-        setInventario(respuestaInventario.data || []);
-      }
+        if (!activo) return;
 
-      if (!respuestaProductos.error) {
-        setProductos(respuestaProductos.data || []);
-      }
+        const errores = [
+          respuestaInventario.error,
+          respuestaPedidos.error,
+          respuestaProductos.error,
+        ].filter(Boolean);
 
-      if (!respuestaPedidos.error) {
-        const lista = respuestaPedidos.data || [];
-        setPedidos(lista);
+        if (errores.length) {
+          setEstadoSincronizacion("Error al actualizar: " + errores.map((e) => e.message).join(" | "));
+        } else {
+          setInventario(respuestaInventario.data || []);
+          setProductos(respuestaProductos.data || []);
 
-        if (lista.length > 0) {
-          const ids = lista.map((p) => p.id);
-          const { data: lineas, error } = await supabase
-            .from("detalle_pedidos")
-            .select("*")
-            .in("pedido_id", ids);
+          const lista = respuestaPedidos.data || [];
+          setPedidos(lista);
 
-          if (activo && !error) {
-            setDetalles(lineas || []);
+          if (lista.length > 0) {
+            const ids = lista.map((p) => p.id);
+            const { data: lineas, error: errorDetalles } = await supabase
+              .from("detalle_pedidos")
+              .select("*")
+              .in("pedido_id", ids);
+
+            if (!activo) return;
+            if (errorDetalles) {
+              setEstadoSincronizacion("Error al actualizar detalles: " + errorDetalles.message);
+            } else {
+              setDetalles(lineas || []);
+              setEstadoSincronizacion("Actualizado automáticamente: " + new Date().toLocaleTimeString());
+            }
+          } else {
+            setDetalles([]);
+            setEstadoSincronizacion("Actualizado automáticamente: " + new Date().toLocaleTimeString());
           }
-        } else if (activo) {
-          setDetalles([]);
         }
+      } catch (error) {
+        if (activo) {
+          setEstadoSincronizacion("Error de conexión: " + (error?.message || "No se pudo actualizar"));
+        }
+      } finally {
+        actualizando = false;
+        if (activo) temporizador = setTimeout(actualizarPanel, 5000);
+      }
+    }
+
+    function actualizarAlVolver() {
+      if (document.visibilityState === "visible") {
+        clearTimeout(temporizador);
+        actualizarPanel();
       }
     }
 
     actualizarPanel();
-    const intervalo = setInterval(actualizarPanel, 5000);
+    document.addEventListener("visibilitychange", actualizarAlVolver);
+    window.addEventListener("focus", actualizarAlVolver);
 
     return () => {
       activo = false;
-      clearInterval(intervalo);
+      clearTimeout(temporizador);
+      document.removeEventListener("visibilitychange", actualizarAlVolver);
+      window.removeEventListener("focus", actualizarAlVolver);
     };
   }, [esAdmin]);
 
@@ -477,6 +512,9 @@ const transferenciaSemana = pedidosSemana
           <h2>Pedidos recibidos</h2>
 
           <p>Pedidos, inventario y disponibilidad se actualizan automáticamente cada 5 segundos.</p>
+          <p role="status" style={{ fontSize: "13px", color: estadoSincronizacion.startsWith("Error") ? "red" : "green" }}>
+            {estadoSincronizacion}
+          </p>
 
           {cargandoAdmin && <p>Cargando pedidos...</p>}
 
