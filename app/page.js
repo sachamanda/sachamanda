@@ -525,14 +525,14 @@ const transferenciaSemana = pedidosSemana
 
 {cargandoInventario && <p>Cargando inventario...</p>}
 
-{inventario.filter((item) => ["chuleta", "gallina", "tilapia", "costilla", "carne", "panceta"].includes(String(item.producto).trim().toLowerCase())).map((item) => (
+{inventario.map((item) => (
   <div key={item.id} style={estilos.tarjeta}>
     <strong>{item.producto}</strong>
     <p>
       Existencias: {item.cantidad} unidades
     </p>
 
-    {item.cantidad <= item.alerta_en && (
+    {["chuleta", "gallina", "tilapia", "costilla", "carne", "panceta"].includes(String(item.producto).trim().toLowerCase()) && item.cantidad <= item.alerta_en && (
       <p style={{ color: "red", fontWeight: "bold" }}>
         ⚠️ STOCK BAJO
       </p>
