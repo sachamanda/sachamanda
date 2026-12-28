@@ -525,7 +525,7 @@ const transferenciaSemana = pedidosSemana
 
 {cargandoInventario && <p>Cargando inventario...</p>}
 
-{inventario.map((item) => (
+{inventario.filter((item) => ["chuleta", "gallina", "tilapia", "costilla", "carne", "panceta"].includes(String(item.producto).trim().toLowerCase())).map((item) => (
   <div key={item.id} style={estilos.tarjeta}>
     <strong>{item.producto}</strong>
     <p>
