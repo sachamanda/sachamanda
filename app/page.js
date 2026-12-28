@@ -18,6 +18,7 @@ export default function Home() {
   const [consumoMesa, setConsumoMesa] = useState([]);
   const [categoria, setCategoria] = useState("Platos");
   const [mesa, setMesa] = useState("");
+  const [tokenMesa, setTokenMesa] = useState("");
   const [mesasPublicas, setMesasPublicas] = useState([]);
   const [pago, setPago] = useState("Efectivo");
   const [mensaje, setMensaje] = useState("");
@@ -106,17 +107,33 @@ const [guardandoPassword, setGuardandoPassword] = useState(false);
   }, []);
 
   useEffect(() => {
+    try {
+      const guardada = JSON.parse(localStorage.getItem("sachamanda_sesion_mesa") || "null");
+      if (guardada?.mesa && guardada?.token) {
+        setMesa(String(guardada.mesa));
+        setTokenMesa(guardada.token);
+      }
+    } catch { localStorage.removeItem("sachamanda_sesion_mesa"); }
+  }, []);
+
+  useEffect(() => {
     async function cargarMesasPublicas() {
       const { data, error } = await supabase.from("mesas_control").select("numero_mesa, habilitada, estado").eq("habilitada", true).order("numero_mesa");
       if (error) { setMensaje("No se pudieron cargar las mesas: " + error.message); return; }
       setMesasPublicas(data || []);
-      if (data && data.length && !data.some((m) => String(m.numero_mesa) === String(mesa))) setMesa(String(data[0].numero_mesa));
-      if (!data || !data.length) setMesa("");
+      if (tokenMesa && mesa) {
+        const actual = (data || []).find((m) => String(m.numero_mesa) === String(mesa));
+        if (!actual || actual.estado === "cerrada") {
+          localStorage.removeItem("sachamanda_sesion_mesa");
+          setMesa(""); setTokenMesa(""); setConsumoMesa([]); setCarrito([]);
+          setMensaje("La cuenta de esta mesa ya se ha cerrado. Puedes elegir otra mesa.");
+        }
+      }
     }
     cargarMesasPublicas();
     const timer = setInterval(cargarMesasPublicas, 5000);
     return () => clearInterval(timer);
-  }, [mesa]);
+  }, [mesa, tokenMesa]);
   useEffect(() => {
     let activo = true;
     async function cargarConsumo() {
@@ -317,6 +334,7 @@ useEffect(() => {
   );
 
  async function guardarVenta() {
+  if (!mesa || !tokenMesa) { setMensaje("Primero selecciona y reserva una mesa disponible."); return; }
   if (carrito.length === 0) {
     setMensaje("Añade algún producto al pedido.");
     return;
@@ -328,10 +346,8 @@ useEffect(() => {
   const { error } = await supabase.rpc("registrar_pedido", {
     p_mesa: Number(mesa),
     p_metodo_pago: pago,
-    p_productos: carrito.map((p) => ({
-      producto_id: p.id,
-      cantidad: p.cantidad,
-    })),
+    p_productos: carrito.map((p) => ({ producto_id: p.id, cantidad: p.cantidad })),
+    p_token_sesion: tokenMesa,
   });
 
   if (error) {
@@ -360,8 +376,8 @@ useEffect(() => {
   setGuardando(false);
 } 
   async function solicitarPago() {
-    if (!mesa) return;
-    const { error } = await supabase.rpc("solicitar_pago_mesa", { p_mesa: Number(mesa) });
+    if (!mesa || !tokenMesa) return;
+    const { error } = await supabase.rpc("solicitar_pago_mesa", { p_mesa: Number(mesa), p_token_sesion: tokenMesa });
     if (error) { setMensaje("No se pudo solicitar el pago: " + error.message); return; }
     setMensaje("Solicitud de pago enviada. Tu consumo seguirá visible hasta que el administrador confirme el pago.");
   }
@@ -371,6 +387,14 @@ useEffect(() => {
     if (error) { setMensaje("No se pudo cambiar la mesa: " + error.message); return; }
     const { data } = await supabase.from("mesas_control").select("*").order("numero_mesa");
     setMesas(data || []);
+  }
+
+  async function liberarMesa(m) {
+    if (!window.confirm("¿Liberar la mesa " + m.numero_mesa + "? Se cancelará la cuenta pendiente y se devolverán las existencias al inventario. Esta acción no registra un pago.")) return;
+    const { error } = await supabase.rpc("liberar_mesa_admin", { p_mesa: Number(m.numero_mesa) });
+    if (error) { setMensaje("No se pudo liberar la mesa: " + error.message); return; }
+    const { data } = await supabase.from("mesas_control").select("*").order("numero_mesa");
+    setMesas(data || []); setMensaje("Mesa " + m.numero_mesa + " liberada. La cuenta anterior quedó cancelada.");
   }
 
   async function confirmarPagoMesa(m) {
@@ -686,7 +710,7 @@ const transferenciaSemana = pedidosSemana
           {seccionAdmin === "mesas" && (
             <>
               <h2>Control de mesas</h2>
-              <p>Activa las mesas que los clientes pueden elegir. Las mesas con una cuenta abierta no se pueden desactivar.</p>
+              <p>Activa las mesas disponibles. Cuando un cliente reserva una mesa, queda bloqueada para los demás. Puedes liberarla manualmente si hace falta.</p>
               {mesas.map((m) => {
                 const totalCuenta = pedidos.filter((p) => p.cuenta_id && p.cuenta_id === m.cuenta_id).reduce((s, p) => s + Number(p.total || 0), 0);
                 const solicitaPago = m.cuenta_id && pedidos.some((p) => p.cuenta_id === m.cuenta_id && p.solicitud_pago && !p.pagado);
@@ -697,7 +721,8 @@ const transferenciaSemana = pedidosSemana
                     <p>{m.habilitada ? "HABILITADA PARA CLIENTES" : "NO HABILITADA"}</p>
                     {m.cuenta_id && <p>Cuenta acumulada: ${totalCuenta.toFixed(2)}</p>}
                     {solicitaPago && <button style={estilos.boton} onClick={() => confirmarPagoMesa(m)}>CONFIRMAR PAGO Y CERRAR MESA</button>}
-                    <button style={estilos.boton} onClick={() => cambiarHabilitacionMesa(m)}>{m.habilitada ? "DESACTIVAR MESA" : "ACTIVAR MESA"}</button>
+                    {m.cuenta_id && <button style={{ ...estilos.boton, background: "#8b2525", marginTop: "8px" }} onClick={() => liberarMesa(m)}>LIBERAR MESA Y CANCELAR CUENTA</button>}
+                    {!m.cuenta_id && <button style={estilos.boton} onClick={() => cambiarHabilitacionMesa(m)}>{m.habilitada ? "DESACTIVAR MESA" : "ACTIVAR MESA"}</button>}
                   </div>
                 );
               })}
@@ -855,36 +880,36 @@ const transferenciaSemana = pedidosSemana
         </header>
         <div style={estilos.contenedor}>
           <button style={estilos.boton} onClick={cerrarSesion}>CERRAR SESIÓN</button>
-          <h2>Estado de las 15 mesas</h2>
-          <div style={estilos.categorias}>
-            {mesas.map((m) => (
-              <div key={m.numero_mesa} style={{ ...estilos.tarjeta, minWidth: "82px", flex: "1 0 82px", textAlign: "center", margin: "0 0 8px" }}>
-                <strong>Mesa {m.numero_mesa}</strong>
-                <p style={{ marginBottom: 0 }}>{String(m.estado || "cerrada").replace("_", " ").toUpperCase()}</p>
-              </div>
-            ))}
-          </div>
-          <h2>Pedidos</h2>
-          <p>Los pedidos y las mesas se actualizan automáticamente cada 5 segundos.</p>
+          <h2>Mesas y pedidos</h2>
+          <p>Estado, productos y cuentas se actualizan automáticamente cada 5 segundos.</p>
           <p role="status" style={{ fontSize: "13px", color: estadoSincronizacion.startsWith("Error") ? "red" : "green" }}>{estadoSincronizacion}</p>
-          {cargandoAdmin && <p>Cargando pedidos...</p>}
-          {cuentasAbiertas.map((p) => (
-              <div key={p.cuenta_id || p.id} style={estilos.tarjeta}>
-                <h3>Cuenta #{p.id} — Mesa {p.mesa}</h3>
-                <p>Fecha: {new Date(p.creado_en).toLocaleString("es-ES")}</p>
-                <p>Forma de pago: {p.metodo_pago}</p>
-                {p.lineas.map((d, index) => <p key={d.id || index}>{d.nombre_producto} × {d.cantidad}</p>)}
-                <strong>Total de la cuenta: ${Number(p.total).toFixed(2)}</strong>
-                <p>Estado: {p.estado}</p>
-                {p.solicitud_pago && <p style={{ color: "#9a5b00", fontWeight: "bold" }}>SOLICITA LA CUENTA — pendiente de confirmación del administrador</p>}
-                <select style={estilos.selector} value={p.estado} onChange={(e) => cambiarEstado(p, e.target.value)}>
-                  <option value="recibido">Recibido</option>
-                  <option value="preparando">Preparando</option>
-                  <option value="servido">Servido</option>
-                </select>
+          {cargandoAdmin && <p>Cargando mesas y pedidos...</p>}
+          {mesas.map((m) => {
+            const cuenta = cuentasAbiertas.find((p) => Number(p.mesa) === Number(m.numero_mesa));
+            return (
+              <div key={m.numero_mesa} style={estilos.tarjeta}>
+                <h3>Mesa {m.numero_mesa} — {String(m.estado || "cerrada").replace("_", " ").toUpperCase()}</h3>
+                <p>{m.habilitada ? "Habilitada" : "No habilitada"}</p>
+                {cuenta ? (
+                  <>
+                    <p><strong>Cuenta #{cuenta.id}</strong></p>
+                    <p>Forma de pago: {cuenta.metodo_pago}</p>
+                    <h4>Pedido:</h4>
+                    {cuenta.lineas.map((d, index) => <p key={d.id || index}>{d.nombre_producto} × {d.cantidad} — ${Number(d.subtotal || 0).toFixed(2)}</p>)}
+                    <strong>Total: ${Number(cuenta.total).toFixed(2)}</strong>
+                    <p>Estado: {cuenta.estado}</p>
+                    {cuenta.solicitud_pago && <p style={{ color: "#9a5b00", fontWeight: "bold" }}>EL CLIENTE HA SOLICITADO PAGAR</p>}
+                    <label>Actualizar estado del pedido</label>
+                    <select style={estilos.selector} value={cuenta.estado} onChange={(e) => cambiarEstado(cuenta, e.target.value)}>
+                      <option value="recibido">Recibido</option>
+                      <option value="preparando">Preparando</option>
+                      <option value="servido">Servido</option>
+                    </select>
+                  </>
+                ) : <p>{m.estado === "ocupada" ? "Mesa reservada; todavía no ha enviado productos." : "Sin pedido activo."}</p>}
               </div>
-          ))}
-          {!cargandoAdmin && cuentasAbiertas.length === 0 && <p>No hay cuentas abiertas ni pedidos activos.</p>}
+            );
+          })}
         </div>
       </main>
     );
@@ -974,12 +999,29 @@ const transferenciaSemana = pedidosSemana
         ) : (
           <>
             <h2>Selecciona tu mesa</h2>
-            {mesasPublicas.length > 0 ? (
-              <select style={estilos.selector} value={mesa} onChange={(e) => setMesa(e.target.value)}>
-                {mesasPublicas.map((m) => <option key={m.numero_mesa} value={m.numero_mesa} disabled={m.estado === "pendiente_pago"}>Mesa {m.numero_mesa}{m.estado === "pendiente_pago" ? " — pendiente de pago" : ""}</option>)}
+            {tokenMesa ? (
+              <p style={estilos.tarjeta}>Mesa {mesa} reservada para esta sesión. Ningún otro cliente puede utilizarla mientras la cuenta esté abierta.</p>
+            ) : mesasPublicas.some((m) => m.estado === "abierta") ? (
+              <select style={estilos.selector} value="" onChange={async (e) => {
+                const numero = e.target.value;
+                if (!numero) return;
+                setGuardando(true); setMensaje("Reservando mesa " + numero + "...");
+                const { data: token, error } = await supabase.rpc("reservar_mesa", { p_numero_mesa: Number(numero) });
+                if (error) setMensaje("No se pudo reservar la mesa: " + error.message);
+                else {
+                  setMesa(String(numero)); setTokenMesa(token);
+                  localStorage.setItem("sachamanda_sesion_mesa", JSON.stringify({ mesa: String(numero), token }));
+                  setMensaje("Mesa " + numero + " reservada correctamente. Ya puedes realizar tu pedido.");
+                  const { data: consumo } = await supabase.rpc("consultar_consumo_mesa", { p_mesa: Number(numero) });
+                  setConsumoMesa(consumo || []);
+                }
+                setGuardando(false);
+              }}>
+                <option value="">Selecciona y reserva una mesa disponible</option>
+                {mesasPublicas.map((m) => <option key={m.numero_mesa} value={m.numero_mesa} disabled={m.estado !== "abierta"}>Mesa {m.numero_mesa}{m.estado === "ocupada" ? " — ocupada" : m.estado === "pendiente_pago" ? " — pendiente de pago" : ""}</option>)}
               </select>
             ) : (
-              <p style={estilos.tarjeta}>En este momento no hay mesas habilitadas. El personal debe activar una mesa para que puedas realizar tu pedido.</p>
+              <p style={estilos.tarjeta}>No hay mesas disponibles. El personal debe activar una mesa o liberar una que esté ocupada.</p>
             )}
             <h2>Nuestra carta</h2>
 
@@ -1076,12 +1118,12 @@ const transferenciaSemana = pedidosSemana
             <button
               style={estilos.botonFinal}
               onClick={guardarVenta}
-              disabled={guardando || carrito.length === 0 || !mesa || !mesasPublicas.some((m) => String(m.numero_mesa) === String(mesa) && m.estado !== "pendiente_pago")}
+              disabled={guardando || carrito.length === 0 || !mesa || !tokenMesa}
             >
               {guardando ? "GUARDANDO..." : "REALIZAR PEDIDO"}
             </button>
 
-            <button style={{ ...estilos.botonFinal, background: "#9a5b00", marginTop: "10px" }} onClick={solicitarPago} disabled={!mesa || consumoMesa.length === 0 || mesasPublicas.some((m) => String(m.numero_mesa) === String(mesa) && m.estado === "pendiente_pago")}>
+            <button style={{ ...estilos.botonFinal, background: "#9a5b00", marginTop: "10px" }} onClick={solicitarPago} disabled={!mesa || !tokenMesa || consumoMesa.length === 0 || mesasPublicas.some((m) => String(m.numero_mesa) === String(mesa) && m.estado === "pendiente_pago")}>
               PAGAR / SOLICITAR CUENTA
             </button>
           </>
