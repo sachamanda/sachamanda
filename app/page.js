@@ -331,6 +331,30 @@ useEffect(() => {
   setMensaje("Sesión de administrador cerrada.");
 }
 
+async function cambiarDisponibilidadProducto(producto) {
+  const nuevaDisponibilidad = !producto.disponible;
+
+  const { error } = await supabase
+    .from("productos")
+    .update({ disponible: nuevaDisponibilidad })
+    .eq("id", producto.id);
+
+  if (error) {
+    setMensaje("Error al cambiar disponibilidad: " + error.message);
+    return;
+  }
+
+  setProductos((actuales) =>
+    actuales.map((p) =>
+      p.id === producto.id ? { ...p, disponible: nuevaDisponibilidad } : p
+    )
+  );
+
+  setMensaje(
+    producto.nombre + (nuevaDisponibilidad ? " ahora está disponible." : " ya no está disponible.")
+  );
+}
+
 async function cambiarCantidadInventario(item) {
   const respuesta = window.prompt(
     "Nueva cantidad para " + item.producto,
@@ -463,13 +487,31 @@ const transferenciaSemana = pedidosSemana
 
           {productos.map((p) => (
             <div key={p.id} style={estilos.fila}>
-              <div>
+              <div style={{ flex: 1 }}>
                 <strong>{p.nombre}</strong>
                 <div>${Number(p.precio).toFixed(2)}</div>
                 <small>{p.categoria}</small>
+                {p.categoria === "Platos" ? (
+                  <p style={{ fontSize: "12px", marginBottom: 0 }}>
+                    Disponibilidad automática según inventario
+                  </p>
+                ) : (
+                  <p style={{ fontSize: "12px", marginBottom: 0 }}>
+                    {p.disponible ? "DISPONIBLE" : "NO DISPONIBLE"}
+                  </p>
+                )}
               </div>
-
-          
+              {p.categoria !== "Platos" && (
+                <button
+                  style={{
+                    ...estilos.boton,
+                    background: p.disponible ? "#8b2525" : "#174d35",
+                  }}
+                  onClick={() => cambiarDisponibilidadProducto(p)}
+                >
+                  {p.disponible ? "MARCAR NO DISPONIBLE" : "MARCAR DISPONIBLE"}
+                </button>
+              )}
             </div>
           ))}
             <h2>Inventario</h2>
