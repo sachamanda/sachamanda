@@ -15,6 +15,7 @@ const categorias = ["Platos", "Porciones", "Bebidas"];
 export default function Home() {
   const [productos, setProductos] = useState([]);
   const [carrito, setCarrito] = useState([]);
+  const [cantidadesCarta, setCantidadesCarta] = useState({});
   const [consumoMesa, setConsumoMesa] = useState([]);
   const [categoria, setCategoria] = useState("Platos");
   const [mesa, setMesa] = useState("");
@@ -296,20 +297,26 @@ useEffect(() => {
     };
   }, [esPersonal, esAdmin]);
 
-  function agregar(producto) {
+  function agregar(producto, cantidad = 1) {
+    if (cantidad < 1) return;
     setCarrito((actual) => {
       const existe = actual.find((p) => p.id === producto.id);
-
       if (existe) {
         return actual.map((p) =>
           p.id === producto.id
-            ? { ...p, cantidad: p.cantidad + 1 }
+            ? { ...p, cantidad: p.cantidad + cantidad }
             : p
         );
       }
-
-      return [...actual, { ...producto, cantidad: 1 }];
+      return [...actual, { ...producto, cantidad }];
     });
+  }
+
+  function cambiarCantidadCarta(id, cambio) {
+    setCantidadesCarta((actual) => ({
+      ...actual,
+      [id]: Math.max(1, (actual[id] || 1) + cambio),
+    }));
   }
 
   function cambiarCantidad(id, cambio) {
@@ -1045,16 +1052,17 @@ const transferenciaSemana = pedidosSemana
               .filter((p) => p.categoria === categoria && p.disponible)
               .map((p) => (
                 <div key={p.id} style={estilos.fila}>
-                  <div>
+                  <div style={{ flex: 1 }}>
                     <strong>{p.nombre}</strong>
                     <p>${Number(p.precio).toFixed(2)}</p>
+                    <small>En tu nuevo pedido: {carrito.find((item) => item.id === p.id)?.cantidad || 0}</small>
                   </div>
-                  <button
-                    style={estilos.boton}
-                    onClick={() => agregar(p)}
-                  >
-                    AÑADIR
-                  </button>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                    <button type="button" aria-label={"Restar cantidad de " + p.nombre} style={estilos.botonCantidad} onClick={() => cambiarCantidadCarta(p.id, -1)}>−</button>
+                    <strong style={{ minWidth: "20px", textAlign: "center" }}>{cantidadesCarta[p.id] || 1}</strong>
+                    <button type="button" aria-label={"Sumar cantidad de " + p.nombre} style={estilos.botonCantidad} onClick={() => cambiarCantidadCarta(p.id, 1)}>+</button>
+                    <button style={estilos.boton} onClick={() => agregar(p, cantidadesCarta[p.id] || 1)}>AÑADIR</button>
+                  </div>
                 </div>
               ))}
 
@@ -1206,6 +1214,17 @@ const estilos = {
     border: "none",
     borderRadius: "6px",
     padding: "10px 14px",
+    cursor: "pointer",
+  },
+  botonCantidad: {
+    width: "34px",
+    height: "34px",
+    border: "1px solid #174d35",
+    borderRadius: "7px",
+    background: "#e5f1e7",
+    color: "#174d35",
+    fontSize: "22px",
+    fontWeight: "bold",
     cursor: "pointer",
   },
   botonSecundario: {
