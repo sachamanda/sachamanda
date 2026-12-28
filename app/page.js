@@ -957,12 +957,14 @@ const transferenciaSemana = pedidosSemana
               const m = mesas.find((item) => Number(item.numero_mesa) === numero);
               const cuenta = cuentasAbiertas.find((p) => Number(p.mesa) === numero);
               const pendiente = Boolean(cuenta && cuenta.aceptado === false);
+              const solicitaPago = Boolean(cuenta && cuenta.solicitud_pago);
+              const alerta = pendiente || solicitaPago;
               return (
                 <button key={numero} type="button" onClick={() => setMesaSeleccionadaCamarero(numero)}
-                  style={{ ...estilos.iconoMesa, background: pendiente ? "#fff0d6" : cuenta ? "#e5f1e7" : "#f1f1f1", borderColor: pendiente ? "#c47a00" : cuenta ? "#174d35" : "#aaa", outline: mesaSeleccionadaCamarero === numero ? "3px solid #c47a00" : "none", animation: pendiente ? "parpadeoMesa 1s infinite" : "none" }}>
+                  style={{ ...estilos.iconoMesa, background: alerta ? "#fff0d6" : cuenta ? "#e5f1e7" : "#f1f1f1", borderColor: alerta ? "#c47a00" : cuenta ? "#174d35" : "#aaa", outline: mesaSeleccionadaCamarero === numero ? "3px solid #c47a00" : "none", animation: alerta ? "parpadeoMesa 1s infinite" : "none" }}>
                   <span style={{ fontSize: "27px" }}>🪑</span>
                   <strong>Mesa {numero}</strong>
-                  <small>{pendiente ? "PEDIDO NUEVO" : cuenta ? "OCUPADA" : m?.habilitada ? "DISPONIBLE" : "CERRADA"}</small>
+                  <small>{solicitaPago ? "SOLICITA PAGO" : pendiente ? "PEDIDO NUEVO" : cuenta ? "OCUPADA" : m?.habilitada ? "DISPONIBLE" : "CERRADA"}</small>
                 </button>
               );
             })}
